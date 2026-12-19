@@ -29,7 +29,7 @@ var (
 	errConflict   = errors.New("配置已更新，请刷新后重试")
 	errDenied     = errors.New("策略拒绝了这次请求")
 	errCatalog    = errors.New("目标不在已登记的服务目录内")
-	errOffline    = errors.New("指定服务不可用，已停止请求")
+	errOffline    = errors.New("指定服务不可用，仍保留原出口")
 	errCredential = errors.New("授权不可用、已过期或已撤销")
 	errQuota      = errors.New("本次响应超过剩余配额")
 	errInvalid    = errors.New("输入无效，请检查后重试")
@@ -115,20 +115,21 @@ type binding struct {
 func bindKey(t Target, id string) string { return t.key() + "/" + id }
 
 type database struct {
-	WebScope string                 `json:"webScope,omitempty"`
-	Workload string                 `json:"workload,omitempty"`
-	Clients  map[string]webClient   `json:"clients,omitempty"`
-	Schema   int                    `json:"schema"`
-	Role     string                 `json:"role"`
-	Version  uint64                 `json:"version"`
-	Plans    map[string]policy.Plan `json:"plans"`
-	Previous map[string]policy.Plan `json:"previous"`
-	Grants   map[string]grant       `json:"grants"`
-	Bindings map[string]binding     `json:"bindings"`
-	Events   []record               `json:"events"`
-	Catalog  string                 `json:"catalog"`
-	OTPTag   string                 `json:"otpTag,omitempty"`
-	LastOTP  int64                  `json:"lastOTP"`
+	UpstreamApprovals map[string]string      `json:"upstreamApprovals,omitempty"`
+	WebScope          string                 `json:"webScope,omitempty"`
+	Workload          string                 `json:"workload,omitempty"`
+	Clients           map[string]webClient   `json:"clients,omitempty"`
+	Schema            int                    `json:"schema"`
+	Role              string                 `json:"role"`
+	Version           uint64                 `json:"version"`
+	Plans             map[string]policy.Plan `json:"plans"`
+	Previous          map[string]policy.Plan `json:"previous"`
+	Grants            map[string]grant       `json:"grants"`
+	Bindings          map[string]binding     `json:"bindings"`
+	Events            []record               `json:"events"`
+	Catalog           string                 `json:"catalog"`
+	OTPTag            string                 `json:"otpTag,omitempty"`
+	LastOTP           int64                  `json:"lastOTP"`
 }
 
 func catalogIdentity(c Config) string {
@@ -176,6 +177,14 @@ func (d *database) valid(c Config) error {
 	if d.Catalog != catalogIdentity(c) {
 		return errors.New("service definitions changed; restore matching configuration or re-provision grants in new state")
 	}
+	if len(d.UpstreamApprovals) > 16 || (len(d.UpstreamApprovals) > 0 && c.Role != Hub) {
+		return errors.New("invalid upstream state")
+	}
+	for id, approval := range d.UpstreamApprovals {
+		if _, ok := c.upstream(id); !ok || !idPattern.MatchString(id) || !canonicalToken(approval, 32) {
+			return errors.New("invalid upstream approval")
+		}
+	}
 	if d.WebScope != "" && !canonicalToken(d.WebScope, 32) {
 		return errors.New("invalid web scope")
 	}
@@ -220,7 +229,7 @@ func (d *database) valid(c Config) error {
 		if !slices.Contains(active, r.Scope) {
 			return errScope
 		}
-		if r.At <= 0 || r.Result != "ok" || !slices.Contains([]string{"policy.save", "policy.restore", "grant.issue", "grant.update", "grant.revoke", "grant.redeem", "device.pair", "device.refresh", "device.unpair", "service.read", "client.assign", "client.detach", "client.save", "client.rotate", "client.revoke", "web.connect"}, r.Action) {
+		if r.At <= 0 || r.Result != "ok" || !slices.Contains([]string{"policy.save", "policy.restore", "upstream.enable", "upstream.disable", "grant.issue", "grant.update", "grant.revoke", "grant.redeem", "device.pair", "device.refresh", "device.unpair", "service.read", "client.assign", "client.detach", "client.save", "client.rotate", "client.revoke", "web.connect"}, r.Action) {
 			return errors.New("invalid audit fields")
 		}
 	}

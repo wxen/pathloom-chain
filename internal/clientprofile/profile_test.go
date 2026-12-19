@@ -77,6 +77,36 @@ rules:
 	}
 }
 
+func TestShadowrocket(t *testing.T) {
+	s := example()
+	before := slices.Clone(s.Domains)
+	const want = `[Proxy]
+Pathloom=https,proxy.example.test,9443,fixture-user,fixture_only.A-0~
+
+[Rule]
+DOMAIN,docs.example.test,Pathloom
+DOMAIN,git.example.test,Pathloom
+FINAL,DIRECT
+`
+	got, e := Render(s, "shadowrocket")
+	if e != nil || string(got) != want {
+		t.Fatal("unexpected Shadowrocket split profile")
+	}
+	if !slices.Equal(before, s.Domains) {
+		t.Fatal("mutated source allowlist")
+	}
+	s.Endpoint = "https://proxy.example.test"
+	got, e = Render(s, "shadowrocket")
+	if e != nil || string(got) != strings.Replace(want, ",9443,", ",443,", 1) {
+		t.Fatal("unexpected default HTTPS port")
+	}
+	s.PublicCA = false
+	got, e = Render(s, "shadowrocket")
+	if got != nil || !errors.Is(e, ErrShadowrocketPrivateCA) {
+		t.Fatal("private trust must not result in a Shadowrocket profile")
+	}
+}
+
 func TestProxyAuthority(t *testing.T) {
 	for _, tt := range []struct {
 		raw, host string
@@ -107,7 +137,7 @@ func TestProxyAuthority(t *testing.T) {
 
 func mustReject(t *testing.T, s Spec) {
 	t.Helper()
-	for _, f := range []string{"curl", "mihomo"} {
+	for _, f := range []string{"curl", "mihomo", "shadowrocket"} {
 		out, e := Render(s, f)
 		if out != nil || e == nil {
 			t.Fatalf("expected %s to reject an invalid spec without returning any profile bytes", f)
@@ -157,7 +187,7 @@ func TestRejectAmbiguousTargetsAndTokens(t *testing.T) {
 		s.Domains = ds
 		mustReject(t, s)
 	}
-	for _, v := range []string{"", " ", "a b", "a:b", "u@name", "sentinel-private#", "\x00", "secret\r", "line\nbreak", "quoted\"", "\\path", "text\ttext", "值", strings.Repeat("a", 257)} {
+	for _, v := range []string{"", " ", "a b", "a:b", "u@name", "sentinel-private#", "extra,field", "[Rule]", "key=value", "abc;option", "\x00", "secret\r", "line\nbreak", "quoted\"", "\\path", "text\ttext", "值", strings.Repeat("a", 257)} {
 		s := example()
 		s.Username = v
 		mustReject(t, s)
@@ -177,7 +207,11 @@ func TestBoundariesAndRedaction(t *testing.T) {
 	if e != nil || bytes.Count(got, []byte("(DOMAIN,")) != 128 || !bytes.HasSuffix(got, []byte("  - \"MATCH,REJECT\"\n")) {
 		t.Fatal("maximum explicit allowlist failed")
 	}
-	for _, f := range []string{"", "CURL", "curl\n", "mihomo.yaml", "shadowrocket", "script"} {
+	got, e = Render(s, "shadowrocket")
+	if e != nil || bytes.Count(got, []byte("\nDOMAIN,")) != 128 || !bytes.HasSuffix(got, []byte("\nFINAL,DIRECT\n")) {
+		t.Fatal("maximum Shadowrocket allowlist failed")
+	}
+	for _, f := range []string{"", "CURL", "curl\n", "mihomo.yaml", "shadowrocket.conf", "Shadowrocket", "shadowrocket\n", "script"} {
 		if got, e := Render(s, f); e == nil || got != nil {
 			t.Fatal("unsupported format accepted")
 		}
@@ -207,7 +241,7 @@ func FuzzProfileAtoms(f *testing.F) {
 			case "domain":
 				s.Domains = []string{v}
 			}
-			for _, format := range []string{"curl", "mihomo"} {
+			for _, format := range []string{"curl", "mihomo", "shadowrocket"} {
 				got, e := Render(s, format)
 				if e != nil {
 					if got != nil {
@@ -221,6 +255,14 @@ func FuzzProfileAtoms(f *testing.F) {
 				if format == "curl" {
 					if bytes.Count(got, []byte("\n")) != 6 || !bytes.HasPrefix(got, []byte("noproxy = \"\"\nproto = \"=https\"\nproto-redir = \"=https\"\nproxy = \"https://")) {
 						t.Fatal("unexpected curl options")
+					}
+				} else if format == "shadowrocket" {
+					if bytes.Count(got, []byte("\n")) != 5+len(s.Domains) ||
+						bytes.Count(got, []byte(",")) != 5+2*len(s.Domains) ||
+						!bytes.HasPrefix(got, []byte("[Proxy]\nPathloom=https,")) ||
+						bytes.Count(got, []byte("\nDOMAIN,")) != len(s.Domains) ||
+						!bytes.HasSuffix(got, []byte("\nFINAL,DIRECT\n")) {
+						t.Fatal("unexpected Shadowrocket structure")
 					}
 				} else if bytes.Count(got, []byte("\n")) != 13+len(s.Domains) || !bytes.HasSuffix(got, []byte("  - \"MATCH,REJECT\"\n")) {
 					t.Fatal("unexpected rule layout")

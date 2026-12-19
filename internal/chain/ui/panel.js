@@ -27,6 +27,9 @@ const icons = {
   direct: "M5 17 18 4M8 4h10v10M5 8v12h12",
   deny: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M6 6l12 12",
   server: "M4 4h16v6H4zM4 14h16v6H4zM7 7h.2M7 17h.2M11 7h5M11 17h5",
+  upstream: "M3 12h12m-4-4 4 4-4 4M6 8V5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-3",
+  send: "M12 20V4m-6 6 6-6 6 6",
+  receive: "M12 4v16m-6-6 6 6 6-6",
   globe: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18",
   layers: "M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5",
   duplicate: "M8 8h12v12H8zM15 4H4v11",
@@ -52,8 +55,26 @@ const options = (items,active) => items.map(o=>`<option value="${html(o.id)}" ${
 const targetOptions = () => options(availableTargets().map(t=>({id:keyFor(t),label:slotName(t)})),keyFor(selected));
 let state=null, page="routes", selected=null, draft=null, focusRow=-1, toastTimeout=0;
 let livePoll=false,liveUntil=0,remoteVersion=0;
+let gatewayUntil=0,gatewayObserved=0,gatewayTimer=0,upstreamJob=null;
+const upstreamResults=new Map();
 let showFilter="all", resize=null, frame=0, serverStart=0;
-let pageInfo=null, modalHandler=null;
+let pageInfo=null, modalHandler=null, transferClock=0, transferLimit=0;
+function clearTransfer(){
+  clearTimeout(transferClock);transferClock=0;transferLimit=0;
+  const node=$("mobile-transfer");
+  if(node){
+    node.textContent="单次地址已从本窗口移除。已下载的配置仍需单独撤销。";
+    node.className="quiet";node.removeAttribute("id");
+  }
+}
+function guardTransfer(){
+  if(!transferLimit)return;
+  if(!state||!$("mobile-transfer")||Date.now()>=transferLimit){clearTransfer();return}
+  clearTimeout(transferClock);
+  transferClock=setTimeout(guardTransfer,Math.max(1,transferLimit-Date.now()));
+}
+window.addEventListener("pagehide",clearTransfer);
+document.addEventListener("visibilitychange",guardTransfer);
 const now = () => state.now+Math.floor((performance.now()-serverStart)/1000);
 const authorized = g => g.activated>0 && g.revoked===0 && g.expires>now() && g.used<g.limit;
 const dirty = () => !!state && !!draft && JSON.stringify(draft)!==JSON.stringify(state.plans[keyFor(selected)]);
@@ -95,6 +116,10 @@ function showLogin() {
   if($("modal").open) $("modal").close();
   if(resize) resize.disconnect();
   state=null; draft=null; selected=null;page="routes";
+  gatewayUntil=0;gatewayObserved=0;liveUntil=0;upstreamResults.clear();
+  clearTimeout(gatewayTimer);
+  $("gateway-card").hidden=true;$("gateway-card").replaceChildren();
+  delete $("gateway-card").dataset.status;
   $("workspace").hidden=true;
   $("view").replaceChildren();$("navigation").replaceChildren();
   $("instance").textContent="";$("overline").textContent="";$("access-scope").textContent="";
@@ -106,10 +131,12 @@ function showLogin() {
   $("loading").hidden=true;$("signin").hidden=false;
 }
 async function refresh() {
+  const started=Date.now();
   const latest=await api("state");
   serverStart=performance.now();
   state=latest;
-  acceptSnapshot(latest);
+  upstreamResults.clear();
+  acceptSnapshot(latest,started);
   if(!selected||!state.plans[keyFor(selected)]) selected=availableTargets()[0];
   draft=structuredClone(state.plans[keyFor(selected)]);
   focusRow=draft.rules.length ? 0:-1;
@@ -117,6 +144,7 @@ async function refresh() {
   render();
 }
 function dialog(title,body,label,handler,{danger=false,extra=""}={}) {
+  clearTransfer();
   $("dialog-title").textContent=title;$("dialog-body").innerHTML=body;
   $("dialog-error").textContent="";
   $("dialog-actions").innerHTML=extra+button("cancel-dialog","取消","","flat")+
@@ -133,6 +161,151 @@ function requestTransition(next,restore) {
   if(restore)restore();
   confirmAction("放弃未保存的修改？","离开当前策略会丢弃草稿，已保存的版本保持不变。","放弃草稿",async()=>{draft=structuredClone(state.plans[keyFor(selected)]);await next()},true);
 }
+// Only the hub's public catalogue can supply exit choices. No endpoint or
+// credential is accepted here, and the name list never enlarges an entitlement.
+function upstreams() {
+  if(state?.role!=="hub"||!Array.isArray(state.upstreams))return [];
+  return state.upstreams.filter(u=>u&&typeof u.id==="string"&&u.id&&
+    !["direct","deny"].includes(u.id)&&Array.isArray(u.domains));
+}
+const upstreamFor=id=>upstreams().find(u=>u.id===id);
+const upstreamLabel=u=>u.label||u.id;
+const displayExit=u=>upstreams().some(v=>v.id!==u.id&&upstreamLabel(v)===upstreamLabel(u))?upstreamLabel(u)+" · "+u.id:upstreamLabel(u);
+const providerName=u=>u.provider==="webshare"?"Webshare":u.provider==="proxy-seller"?"Proxy-Seller":"通用代理";
+const transportName=u=>u.transport==="ip"?"IP 认证":u.transport==="tls"?"TLS 连接":"传输待核对";
+const exitEnabled=u=>u?.enabled===true&&u.configured!==false&&u.needsReview!==true;
+const exitState=u=>u.configured===false?"地址未就绪":u.needsReview===true?"登记待复核":exitEnabled(u)?"已启用":"已停用";
+function pathFor(domain,target) {
+  const plan=state.plans[keyFor(target)];
+  return plan.rules.find(r=>domain===r.value||(r.kind==="DOMAIN-SUFFIX"&&domain.endsWith("."+r.value)))?.action||plan.default;
+}
+function exitRestriction(u,domain){
+  if(!exitEnabled(u))return "出口"+exitState(u);
+  if(!u.domains.includes(domain))return "不在出口范围内";
+  return "";
+}
+function routeLabel(domain,target){
+  const action=pathFor(domain,target),u=upstreamFor(action);
+  const reason=u?exitRestriction(u,domain):"";
+  const label=u?displayExit(u):actionName(action);
+  return tag(label+(reason?" · "+reason:""),reason||action==="deny"?"review":"accent");
+}
+function scopeNote(){
+  return upstreams().length?'<p class="scope-note">授权不能扩大出口范围。出口停用或域名超出范围时，请求会停止。</p>':"";
+}
+function scopeChoice(name,field,checked,pins=false){
+  const marked=(pins||upstreams().length)&&state.web?.domains.includes(name);
+  const label=field==="web-host"?`<code>${html(name)}</code>`:html(name);
+  return `<label class="check"><input type="checkbox" name="${field}" value="${html(name)}" ${checked?"checked":""}>
+    <span class="choice-detail">${label}${marked?`<small data-route-for="${html(name)}"></small>`:""}</span></label>`;
+}
+function bindScope(id){
+  const items=all("#dialog-body [data-route-for]");
+  if(!items.length)return;
+  const field=$(id);
+  const update=()=>{
+    const t=targetOf(field.value);
+    for(const row of items)row.innerHTML="端口策略"+routeLabel(row.dataset.routeFor,t);
+  };
+  field.addEventListener("change",update);
+  update();
+}
+function grantExits(g){
+  if(!upstreams().length||!state.web)return "";
+  const names=g.domains.filter(d=>state.web.domains.includes(d)&&upstreamFor(pathFor(d,g.target)));
+  if(!names.length)return "";
+  return `<div class="grant-exits">${names.map(d=>`<span><code>${html(d)}</code> → ${routeLabel(d,g.target)}</span>`).join("")}</div>`;
+}
+// A saved pin is an explicit choice. Keep even an unavailable choice visible
+// until the operator changes it or removes the domain from this grant.
+const savedPin=(item,d)=>state.role==="hub"&&item?.pins&&Object.hasOwn(item.pins,d)?item.pins[d]:"";
+function pinReason(id,d){
+  if(!id||id==="direct")return "";
+  const u=upstreamFor(id);
+  return u?exitRestriction(u,d):"原出口未登记";
+}
+function clientTarget(c,d){
+  const pin=savedPin(c,d);
+  if(!pin){
+    if(!upstreams().length||!upstreamFor(pathFor(d,c.target)))return tag(d);
+    return `<span class="client-path"><code>${html(d)}</code> · 端口策略 ${routeLabel(d,c.target)}</span>`;
+  }
+  const u=upstreamFor(pin);
+  const label=pin==="direct"?"服务器直连":u?displayExit(u):pin;
+  const issue=pinReason(pin,d),denied=pathFor(d,c.target)==="deny";
+  return tag([d,"固定至 "+label,issue,denied?"端口拒绝优先":""].filter(Boolean).join(" · "),issue||denied?"review":"accent");
+}
+function pinChoice(d,item){
+  const current=savedPin(item,d),selected=item?.domains.includes(d);
+  const choices=[{id:"",label:"按端口策略"},{id:"direct",label:"固定 · 服务器直连"}];
+  for(const u of upstreams()){
+    if(!exitRestriction(u,d))choices.push({id:u.id,label:"固定 · "+upstreamLabel(u)+" · "+u.id});
+  }
+  const held=pinReason(current,d);
+  const retained=held?`<option value="${html(current)}" selected disabled>保留固定 · ${html(upstreamFor(current)?.label||current)} · ${html(held)}</option>`:"";
+  return `<div class="pin-row">${scopeChoice(d,"web-host",selected,true)}
+    <div class="pin-field" ${selected?"":"hidden"}>
+      <select aria-label="固定出口 · ${html(d)}" data-pin-domain="${html(d)}" ${selected?"":"disabled"}>${options(choices,current)}${retained}</select>
+      <small class="pin-note" role="status"></small>
+    </div></div>`;
+}
+function bindPins(){
+  const position=$("web-position");
+  for(const row of all("#dialog-body .pin-row")){
+    const check=row.querySelector("input"),field=row.querySelector(".pin-field");
+    const select=row.querySelector("select"),note=row.querySelector(".pin-note");
+    const update=()=>{
+      field.hidden=!check.checked;select.disabled=!check.checked;
+      const id=select.value,d=check.value;
+      const denied=pathFor(d,targetOf(position.value))==="deny";
+      const held=pinReason(id,d);
+      const risk=upstreamFor(id)?.transport==="ip";
+      note.textContent=(denied?"端口拒绝优先，请求将停止。":"")+
+        (held?"原固定出口不可用。保留该选择时，请求会停止。":"")+
+        (risk?"IP 认证的代理段可见目标 IP 和端口。":"");
+      note.hidden=!note.textContent;
+    };
+    check.onchange=update;select.onchange=update;
+    position.addEventListener("change",update);update();
+  }
+}
+function clientPins(item,domains){
+  const entries=[];
+  if(Object.keys(item?.pins||{}).some(d=>!state.web.domains.includes(d))){
+    throw Error("原固定域名已不在登记范围内。请先复核应用授权。");
+  }
+  const fields=all("#dialog-body [data-pin-domain]");
+  for(const d of domains){
+    const field=fields.find(f=>f.dataset.pinDomain===d);
+    if(!field||field.disabled||field.selectedIndex<0)throw Error("请核对勾选域名的出口。");
+    const id=field.value;
+    if(!id)continue;
+    if(pinReason(id,d)&&id!==savedPin(item,d))throw Error("所选出口不适用于这个域名，请重新核对。");
+    entries.push([d,id]);
+  }
+  return Object.fromEntries(entries);
+}
+function usedExits(plan){
+  const used=new Set([plan.default,...plan.rules.map(r=>r.action)]);
+  return upstreams().filter(u=>used.has(u.id));
+}
+function exitRuleHint(u){
+  if(!u)return "";
+  const risk=u.transport==="ip"?" IP 认证下，代理段可见目标 IP 和端口。":"";
+  return (exitEnabled(u)?"此出口只允许 "+u.domains.length+" 个已登记的完整域名。":"出口"+exitState(u)+"，匹配的请求将停止。")+risk;
+}
+function previewDetail(p){
+  const action=p.match.action,u=upstreamFor(action);
+  if(action==="deny")return "请求会被阻止";
+  if(u){
+    const restriction=exitRestriction(u,p.name);
+    if(restriction)return restriction+"，请求将停止";
+    if(!p.registered||!p.web)return "未确认该 HTTPS 目标的登记或授权，请求将停止";
+    return providerName(u)+" · "+transportName(u)+" · 在出口范围内，仍需核对授权、额度与实际连接";
+  }
+  if(p.web)return p.registered?"登记的 HTTPS 目标，仍需应用授权与接入状态通过核对":"没有可用授权或未登记的 HTTPS 目标";
+  return p.registered?"服务已登记，实际使用时仍会检查授权与可用性":"缺少可用的服务登记或授权，实际请求将停止";
+}
 function actions() {
   const groups=new Set(state.catalog.map(o=>o.group));
   const a=[{id:"direct",label:state.web?(isSite()?"本地直连":"服务器直连"):(isSite()?"本机服务":"服务器本机"),icon:"direct",note:state.web?"指定站点或本机服务":"仅限登记的本地服务"}];
@@ -141,11 +314,132 @@ function actions() {
     const usable=link&&!link.suspended&&authorized(link.info);
     a.push({...p,icon:"server",note:!link?"尚未绑定":usable?"已绑定 · "+link.info.domains.length+" 项服务":"授权待复核"});
   }
-  for(const group of groups) if(group!=="direct") a.push({id:group,label:group,icon:"layers",note:"登记的服务组"});
+  for(const u of upstreams()){
+    const note=exitEnabled(u)?providerName(u)+" · "+u.domains.length+" 个域名":exitState(u)+" · 请求将停止";
+    a.push({id:u.id,label:displayExit(u),icon:"upstream",note,upstream:true,off:!exitEnabled(u)});
+  }
+  for(const group of groups) if(group!=="direct"&&!a.some(item=>item.id===group)) a.push({id:group,label:group,icon:"layers",note:"登记的服务组"});
   a.push({id:"deny",label:"阻止",icon:"deny",note:"终止请求，不切换目标"});
   return a;
 }
 const actionName=id=>actions().find(a=>a.id===id)?.label||"未知动作";
+function versionNotice(){
+  return state&&remoteVersion!==state.version?'<p class="note warning">配置已在其他会话更新。请刷新后再操作。</p>':"";
+}
+function probeSummary(u){
+  if(upstreamJob?.check===u.id)return tag("正在核验","accent")+"<small>等待自有 HTTPS 服务响应…</small>";
+  const record=upstreamResults.get(u.id);
+  const checked=record?record.checked:u.checked;
+  const dated=stampValid(checked)&&checked<=now()+1;
+  let result=record?.result||(dated?(u.healthy===true?"ok":u.healthy===false?"failed":"unverified"):checked===0?"none":"unverified");
+  if(result==="ok"&&(!dated||u.needsReview===true||u.configured===false))result="unverified";
+  const label=({ok:"上次核验成功",offline:"未能连接",refused:"请求被拒绝",unverified:"结果未核实",
+    disabled:"出口已停用",failed:"上次未通过",none:"尚未核验",lost:"未收到结果"})[result];
+  const tone=result==="ok"?"ok":result==="none"?"":"review";
+  const latency=dated&&record&&Number.isFinite(record.ms)&&record.ms>=0
+    ?" · "+record.ms.toLocaleString("zh-CN",{maximumFractionDigits:1})+" ms":"";
+  const stamp=dated?time(checked)+latency:result==="lost"?"请刷新确认，未自动重试。":"";
+  return tag(label,tone)+(stamp?`<small>${html(stamp)}</small>`:"");
+}
+function syncExitControls(){
+  if(!state||page!=="upstreams")return;
+  for(const b of all("[data-check-upstream],[data-toggle-upstream]")){
+    const id=b.dataset.checkUpstream??b.dataset.toggleUpstream;
+    const u=upstreamFor(id);
+    b.disabled=!!upstreamJob||!u||remoteVersion!==state.version||
+      (b.hasAttribute("data-check-upstream")?!exitEnabled(u):u.configured===false&&!u.enabled);
+  }
+}
+function paintProbe(u){
+  if(page!=="upstreams"||!state)return;
+  const output=$("probe-"+u.id);
+  if(output)output.innerHTML=probeSummary(u);
+}
+async function checkUpstream(u){
+  if(upstreamJob||!exitEnabled(u)||remoteVersion!==state.version)return;
+  const origin=state;
+  upstreamJob={check:u.id};
+  syncExitControls();paintProbe(u);
+  try{
+    const data=await api("upstream/check",{id:u.id});
+    if(origin!==state)return;
+    const acceptable=["ok","offline","refused","unverified","disabled"].includes(data.result);
+    const result=acceptable&&(data.result!=="ok"||data.ok===true)?data.result:"unverified";
+    upstreamResults.set(u.id,{result,checked:data.checked,ms:data.latencyMs});
+  }catch{
+    if(origin===state)upstreamResults.set(u.id,{result:"lost"});
+  }finally{
+    upstreamJob=null;
+    const current=upstreamFor(u.id);
+    if(current)paintProbe(current);
+    syncExitControls();
+  }
+}
+function toggleUpstream(u){
+  if(upstreamJob||!u||remoteVersion!==state.version||u.configured===false&&!u.enabled)return;
+  const origin=state,version=state.version,enabled=!u.enabled;
+  const label=enabled?"启用":"停用";
+  const review=enabled&&u.needsReview===true?"原确认与当前登记不符。请先核对受信任的部署记录。":"";
+  const risk=enabled&&u.transport==="ip"?" IP 认证的代理段可见目标 IP 和端口。":"";
+  const explain=enabled?"启用后，已保存的规则可使用该出口。只有同时满足出口范围、端口策略和授权的请求才可连接。":
+    "相关规则和固定选择仍会保留。使用此出口的请求将停止，不会切换到直连或其他出口。";
+  confirmAction(label+"“"+displayExit(u)+"”？",review+explain+risk+" 其他出口和授权范围保持不变。","确认"+label,async()=>{
+    if(upstreamJob||origin!==state||version!==remoteVersion)throw Error("状态已变化，请刷新确认。");
+    upstreamJob={toggle:u.id};
+    syncExitControls();
+    try{
+      const result=await api("upstream/enable",{id:u.id,version,enabled});
+      if(origin!==state)return;
+      if(result?.ok===false)throw Error();
+      await refresh();
+      if(upstreamFor(u.id)?.enabled!==enabled)throw Error();
+      toast("出口已"+label);
+    }catch{
+      if(state)throw Error("变更结果未核实。请关闭对话框并刷新确认，系统不会自动重试。");
+    }finally{
+      upstreamJob=null;
+      syncExitControls();
+    }
+  },!enabled);
+}
+function upstreamCard(u){
+  const title=upstreamLabel(u),on=exitEnabled(u);
+  const note=u.transport==="ip"?"IP 认证不会加密代理握手。服务器到代理这一段可见目标 IP 和端口等连接元数据。":
+    u.transport==="tls"?"代理连接使用 TLS，目标站点的 HTTPS 证书仍需单独验证。":"未核实代理连接的传输方式。";
+  const review=u.configured===false?"请先在受信任的部署配置中完成出口登记。":
+    u.needsReview===true?"登记信息与原确认不符。请核对服务商、地址、传输方式和域名范围，再决定是否启用。":"";
+  return `<section class="card exit-card" data-upstream="${html(u.id)}">
+   <div class="exit-top">
+    <div class="exit-name">
+     <span class="node-icon">${icon("upstream")}</span>
+     <div><div class="inline"><h2>${html(title)}</h2>${tag(exitState(u),on?"accent":review?"review":"")}</div>
+     <p>${providerName(u)} · ${transportName(u)} · <code>${html(u.id)}</code></p></div>
+    </div>
+    <div class="exit-buttons">
+     <button type="button" class="exit-probe" data-check-upstream="${html(u.id)}" aria-label="核验一次 · ${html(title)}" ${on?"":"disabled"}>${icon("test")}核验一次</button>
+     <button type="button" class="${u.enabled?"flat danger":"link"}" data-toggle-upstream="${html(u.id)}" aria-label="${u.enabled?"停用":"启用"} · ${html(title)}">${u.enabled?"停用":"启用"}</button>
+    </div>
+   </div>
+   <p class="exit-security ${u.transport==="tls"?"":"caution"}">${icon(u.transport==="tls"?"lock":"info")}<span>${note}</span></p>
+   ${review?`<p class="scope-note">${review}</p>`:""}
+   <div class="exit-scope"><h3>允许的完整域名 <span class="caption">· ${u.domains.length} 项</span></h3>
+    <div class="exit-domains">${u.domains.map(d=>`<code>${html(d)}</code>`).join("")||"<small>未登记可用域名</small>"}</div>
+   </div>
+   <div class="exit-last"><span>自有 HTTPS 测试</span><div class="inline" id="probe-${html(u.id)}" role="status">${probeSummary(u)}</div></div>
+  </section>`;
+}
+function upstreamsView(){
+  const list=upstreams();
+  $("view").innerHTML=`<div class="exit-intro">
+   <div class="row"><h2>已登记出口</h2>${tag(list.filter(exitEnabled).length+" / "+list.length+" 已启用","accent")}</div>
+   <p>手动核验只向部署时指定的自有 HTTPS 服务发起一次请求。结果仅代表当次测试，不会更改分流策略。</p>
+  </div><div id="exit-note" role="status">${versionNotice()}</div>
+  ${list.map(upstreamCard).join("")||`<section class="card">${empty("upstream","暂无网络出口","请在受信任的部署配置中登记出口和允许的完整域名。")}</section>`}
+  <p class="note">在“分流策略”中为端口选择出口。连接失败时保留原选择，不会自动切换出口。停用或超出授权范围的请求无法使用该出口。地址和凭据只在服务器端管理。</p>`;
+  for(const b of all("[data-check-upstream]"))b.onclick=()=>checkUpstream(upstreamFor(b.dataset.checkUpstream));
+  for(const b of all("[data-toggle-upstream]"))b.onclick=()=>toggleUpstream(upstreamFor(b.dataset.toggleUpstream));
+  syncExitControls();
+}
 function selectTarget(t) {
   selected=t;draft=structuredClone(state.plans[keyFor(t)]);
   focusRow=draft.rules.length?0:-1;render();
@@ -155,6 +449,7 @@ function render(){
   if(resize)resize.disconnect();
   const tabs=[
     ["routes","分流策略","route"],
+    ...(!isSite()&&Array.isArray(state.upstreams)?[["upstreams","网络出口","upstream"]]:[]),
     ...(state.web?.allowClients?[["web","应用接入","globe"]]:[]),
     ["grants",isSite()?"服务器绑定":"设备授权",isSite()?"plug":"key"],
     [isSite()?"verify":"catalog",isSite()?"链路验证":"服务目录",isSite()?"test":"layers"],
@@ -175,10 +470,10 @@ function render(){
   $("overline").textContent=state.title+"  /  "+(isSite()?"局域网":"服务器");
   $("title").textContent=tabs.find(t=>t[0]===page)[1];
   document.title=$("title").textContent+" · Pathloom";
-  $("footer-hint").textContent="仅处理已授权的服务和应用连接。端口按接线记录标注，普通程序的全部流量未被接管。";
   $("revision").textContent="配置 v"+state.version+" · "+new Date(state.now*1000).toLocaleTimeString("zh-CN",{hour12:false})+" 更新";
   $("actions").replaceChildren();$("view").replaceChildren();
-  ({routes:routesView,web:webView,grants:grantsView,catalog:catalogView,device:measureView,verify:verifyView,report:reportView,history:historyView})[page]();
+  paintGateway();
+  ({routes:routesView,upstreams:upstreamsView,web:webView,grants:grantsView,catalog:catalogView,device:measureView,verify:verifyView,report:reportView,history:historyView})[page]();
 }
 const portJack=`<svg class="jack" viewBox="0 0 46 34" aria-hidden="true">
  <rect x="1" y="1.5" width="44" height="31" rx="5" fill="currentColor" fill-opacity=".13" stroke="currentColor" stroke-width="1.5"/>
@@ -254,9 +549,10 @@ function routesView() {
     <small id="edit-hint"></small>
     <div class="inline">${button("undo","恢复上版","undo","flat")}${button("discard","放弃草稿","","link")}</div>
    </div>
+   <p id="exit-hint" class="exit-hint" hidden></p>
   </section>
   <section class="card">
-   <div class="card-head"><div><h2>规则预览</h2><p>按当前草稿匹配，不访问目标。粘贴完整网址时只提交域名。</p></div></div>
+   <div class="card-head"><div><h2>规则预览</h2><p>按当前草稿匹配，不访问目标。粘贴完整网址时只提交域名。${state.role==="hub"&&state.web?.allowClients?"预览不计入应用的固定出口，端口拒绝始终优先。":""}</p></div></div>
    <form class="inline-form" id="preview">
     <input id="preview-input" required maxlength="1024" autocomplete="off" spellcheck="false" aria-label="预览域名" placeholder="输入域名或粘贴网址">
     <button type="submit">预览路径</button>
@@ -278,7 +574,7 @@ function routesView() {
       try {
         const p=await api("preview",{target:selected,domain:ruleHost($("preview-input").value),plan:draft});
         if(candidate!==JSON.stringify(draft))return;
-        const detail=p.web?(p.match.action==="deny"?"请求会被阻止":p.registered?"登记的 HTTPS 目标，仍需应用授权与接入状态通过核对":"没有可用授权或未登记的 HTTPS 目标"):p.match.action==="deny"?"请求会被阻止":p.registered?"服务已登记，实际使用时仍会检查授权与可用性":"缺少可用的服务登记或授权，实际请求将停止";
+        const detail=previewDetail(p);
         node.textContent=p.name+"  →  "+(p.match.index?"规则 "+p.match.index:"默认规则")+"  →  "+actionName(p.match.action)+"。"+detail+"。";
         node.className="check-result";
       }catch(e){node.textContent=e.message;node.className="check-result error"}
@@ -307,13 +603,14 @@ function drawLines() {
   const svg=$("lines");
   if(!svg||!svg.clientWidth)return;
   const board=svg.getBoundingClientRect(),clip=$("sources").getBoundingClientRect();
+  const right=$("destinations").getBoundingClientRect();
   const edges=[];
   for(const source of all(".source[data-row]")){
     const destination=$("node-"+source.dataset.action);
     if(!destination)continue;
     const p=source.querySelector(".out").getBoundingClientRect();
     const q=destination.querySelector(".in").getBoundingClientRect();
-    if(p.y<clip.top||p.y>clip.bottom||q.y<board.y||q.y>board.bottom)continue;
+    if(p.y<clip.top||p.y>clip.bottom||q.y<right.top||q.y>right.bottom)continue;
     const x=p.x+p.width/2-board.x,y=p.y+p.height/2-board.y;
     const i=q.x+q.width/2-board.x,j=q.y+q.height/2-board.y;
     const bend=(i-x)*.52;
@@ -328,21 +625,24 @@ function drawLines() {
 function graph() {
   if(!draft||!$("sources"))return;
   const src=$("sources"),dest=$("destinations");
-  let position=src.scrollTop;
+  const position=src.scrollTop,destPosition=dest.scrollTop,targets=actions();
   src.classList.toggle("long",draft.rules.length>4);
+  dest.classList.toggle("long",targets.length>5);
   src.innerHTML=draft.rules.map(sourceNode).join("")+
     button("add","新增规则","plus","add-rule")+sourceNode({action:draft.default},-1);
   const active=focusRow===-1?draft.default:draft.rules[focusRow].action;
-  dest.innerHTML=actions().map(a=>`<button class="node target ${a.id===active?"connected":""}" id="node-${html(a.id)}" data-target="${html(a.id)}" aria-pressed="${a.id===active}">
+  dest.innerHTML=targets.map(a=>`<button class="node target ${a.id===active?"connected":""} ${a.upstream?"upstream-node":""} ${a.off?"off":""}" id="node-${html(a.id)}" data-target="${html(a.id)}" aria-pressed="${a.id===active}">
    <i class="connector in"></i><span class="node-icon">${icon(a.icon)}</span>
    <span class="name"><strong>${html(a.label)}</strong><small>${html(a.note)}</small></span>${a.id===active?icon("check"):""}</button>`).join("");
   $("add").onclick=()=>editRule(draft.rules.length);
   $("add").disabled=draft.rules.length>=128;
-  $("edit-hint").textContent=(dirty()?"草稿未保存。":"")+"选择左侧条件，再点处理方式或拖动连线。目标不可用时停止请求。";
+  $("edit-hint").textContent=(dirty()?"草稿未保存。":"")+"选择条件后点击处理方式或拖动连线。出口不可用时保留原选择。";
   $("save-plan").disabled=!dirty();
   $("discard").hidden=!dirty();
   $("undo").hidden=!state.undo[keyFor(selected)];
   $("match").hidden=true;
+  const hint=exitRuleHint(upstreamFor(active));
+  $("exit-hint").textContent=hint;$("exit-hint").hidden=!hint;
   let dragging=null;
   for (const node of all(".source[data-row]")) {
     const i=Number(node.dataset.row);
@@ -369,6 +669,13 @@ function graph() {
     b.ondrop=e=>{e.preventDefault();if(dragging!==null){focusRow=dragging;choose()}};
   }
   src.scrollTop=position;
+  dest.scrollTop=destPosition;
+  const picked=$("node-"+active);
+  if(picked&&dest.scrollHeight>dest.clientHeight){
+    const frame=dest.getBoundingClientRect(),box=picked.getBoundingClientRect();
+    if(box.top<frame.top)dest.scrollTop-=frame.top-box.top;
+    if(box.bottom>frame.bottom)dest.scrollTop+=box.bottom-frame.bottom;
+  }
   src.onscroll=scheduleLines;dest.onscroll=scheduleLines;
   if(resize)resize.disconnect();
   resize=new ResizeObserver(scheduleLines);
@@ -381,7 +688,12 @@ function editRule(i) {
   const choices=[{id:"DOMAIN",label:"完整域名"},{id:"DOMAIN-SUFFIX",label:"域名及其子域"}];
   let body=def?"":`<label>域名或网址<input id="rule-name" required maxlength="1024" spellcheck="false" autocomplete="off" value="${html(old?.value)}" placeholder="docs.example.test"></label>
     <label>匹配范围<select id="rule-kind">${options(choices,old?.kind)}</select></label>`;
-  body+=`<label>处理方式<select id="rule-action">${options(actions(),current)}</select></label>
+  const choicesById=actions().map(a=>{
+    const u=upstreamFor(a.id);
+    return u?{id:a.id,label:upstreamLabel(u)+" · "+a.id+(a.off?"（"+exitState(u)+"）":"")}:a;
+  });
+  body+=`<label>处理方式<select id="rule-action">${options(choicesById,current)}</select></label>
+   <p id="action-scope" class="note" hidden></p>
    <p class="hint">${icon("info")}${def?"未命中任何规则时生效。只有登记过的目标能被访问。":"粘贴网址只提取域名。规则覆盖这个域名的所有路径，路径、参数和片段留在本页。具体例外请放在宽泛规则前。"}</p>`;
   if(old)body+=`<label>顺序<input id="rule-order" type="number" min="1" max="${draft.rules.length}" value="${i+1}" required></label>`;
   dialog(def?"编辑默认规则":old?"编辑规则":"新增规则",body,"更新草稿",async()=>{
@@ -398,6 +710,12 @@ function editRule(i) {
     draft=copy;focusRow=pos;graph();
     document.querySelector(".source.current")?.scrollIntoView({block:"nearest"});
   },{extra:old?button("remove-rule","移除","","danger"):""});
+  const explain=()=>{
+    const u=upstreamFor($("rule-action").value);
+    $("action-scope").hidden=!u;
+    $("action-scope").textContent=u?exitRuleHint(u)+" 超出范围的请求会停止，后缀规则不能扩大授权。":"";
+  };
+  $("rule-action").onchange=explain;explain();
   if(!def){
     const field=$("rule-name");
     const hint=document.createElement("small");
@@ -411,9 +729,12 @@ function exportText(){
   return [...draft.rules.map(r=>[r.kind,r.value,act(r.action)].join(",")),"MATCH,"+act(draft.default)].join("\n");
 }
 function importRules(){
+  const exits=upstreams();
   dialog("导入分流规则",`<p>支持 DOMAIN、DOMAIN-SUFFIX 和结尾的 MATCH。每行一条，整份校验通过后才替换草稿。</p>
     <label>规则文本<textarea id="import-data" class="mono" rows="8" required spellcheck="false" maxlength="32768" placeholder="DOMAIN,docs.example.test,DIRECT&#10;MATCH,REJECT"></textarea></label>
-    <p class="quiet">可用动作包括 ${html(actions().map(o=>o.id==="direct"?"DIRECT":o.id==="deny"?"REJECT":o.id).join(" · "))}</p>`,
+    <p class="quiet">可用动作包括 ${html(actions().map(o=>o.id==="direct"?"DIRECT":o.id==="deny"?"REJECT":o.id).join(" · "))}</p>
+    ${exits.length?`<div class="exit-ids"><p>导入和导出均使用出口 ID。导入不会创建出口或扩大域名范围。</p>
+      ${exits.map(u=>`<div class="row"><code>${html(u.id)}</code><span>${html(upstreamLabel(u))}${exitEnabled(u)?"":" · "+exitState(u)}</span></div>`).join("")}</div>`:""}`,
     "校验并导入",async()=>{const result=await api("parse",{source:$("import-data").value});draft=result;focusRow=draft.rules.length?0:-1;graph();toast("已导入草稿，保存后生效")});
 }
 function exportRules() {
@@ -421,10 +742,13 @@ function exportRules() {
   const url=URL.createObjectURL(blob);
   const link=document.createElement("a");link.href=url;link.download="pathloom-"+selected.site+"-p"+selected.port+(dirty()?"-draft":"")+".txt";
   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+  if(usedExits(draft).length)toast("规则文件仅引用出口 ID，不包含地址、凭据或授权。");
 }
 function savePlan(targets){
   const names=targets.map(slotName).join("、");
-  confirmAction("保存这份分流策略？","将替换 "+names+" 的策略，共 "+draft.rules.length+" 条条件。未命中时选择“"+actionName(draft.default)+"”。其他端口不变。","确认保存",async()=>{
+  const exits=usedExits(draft);
+  const extra=exits.length?" 选用出口“"+exits.map(displayExit).join("、")+"”。停用或不在出口范围的请求将停止。":"";
+  confirmAction("保存这份分流策略？","将替换 "+names+" 的策略，共 "+draft.rules.length+" 条条件。未命中时选择“"+actionName(draft.default)+"”。其他端口不变。"+extra,"确认保存",async()=>{
     await api("plan",{version:state.version,targets,plan:draft});await refresh();toast("策略已保存，后续受控请求将使用新版本")
   });
 }
@@ -455,6 +779,7 @@ function rowGrant(g,link) {
       <p>${html(slotName(g.target))} · ${g.domains.length} 项服务 · ${g.activated?"截止 "+time(g.expires):"配对截止 "+time(g.redeemBy)}</p>
       <progress class="meter" max="${Number(g.limit)}" value="${Number(g.used)}" aria-label="已计量额度"></progress>
       <small>${bytes(g.used)} / ${bytes(g.limit)} · ${html(g.domains.join("、"))}</small>
+      ${grantExits(g)}
     </div>
     <div class="stack">${link
       ? button("sync-"+g.id,"同步","refresh","flat")+button("unlink-"+g.id,"解除绑定","","danger")
@@ -471,11 +796,12 @@ function grantsView(){
   </div>
   <section class="card">
    <div class="card-head"><div><h2>${local?"已绑定的服务器":"端口授权"}</h2><p>${local?"此处为最近同步的额度。同步向服务器核对授权与已批准用量，不请求业务内容。":"每份授权仅对应一个站点与端口，可分别设置服务、额度和到期日。"}</p></div></div>
+   ${scopeNote()}
    <div class="list">${items.length ?
     (local?state.bindings.map(b=>rowGrant(b.info,b)):items.map(g=>rowGrant(g,null))).join(""):
     empty(local?"plug":"key",local?"尚未绑定服务器":"尚无设备授权",local?"使用服务器端签发的配对码，将授权绑定到指定端口。":"先给已授权的端口签发配对码，再到局域网端绑定。")}</div>
   </section>
-  <p class="note">${local?"本地解除只移除本机凭据。如需彻底停用，请在服务器端撤销。过期、超额、撤销或连接失败时，请求都会停止，不会切换到本机。":"配对码 5 分钟内有效，仅展示一次。固定服务按响应正文计量，HTTPS 代理按两个方向的隧道字节计量。传输中断时，已批准的字节仍会占用额度。"}</p>`;
+  <p class="note">${local?"本地解除只移除本机凭据。如需彻底停用，请在服务器端撤销。过期、超额或撤销的授权无法使用。连接失败不改变已选服务器。":"配对码 5 分钟内有效，仅展示一次。固定服务按响应正文计量，HTTPS 代理按两个方向的隧道字节计量。传输中断时，已批准的字节仍会占用额度。"}</p>`;
   if($("create-grant"))$("create-grant").onclick=()=>local?pairDialog():grantDialog();
   if(local) {
     for(const link of state.bindings){
@@ -504,7 +830,7 @@ function grantDialog(g) {
   dialog(g?"调整设备授权":"新建设备授权",`
    <label>授权备注<input id="grant-name" maxlength="40" required value="${html(g?.name||siteOf(target).labels[target.port-1])}"></label>
    <label>站点与端口<select id="grant-target" ${g?"disabled":""}>${options(availableTargets().map(t=>({id:keyFor(t),label:slotName(t)})),keyFor(target))}</select></label>
-   <fieldset><legend>授权服务</legend>${names.length?names.map(name=>`<label class="check"><input type="checkbox" name="grant-domain" value="${html(name)}" ${g?.domains.includes(name)?"checked":""}>${html(name)}</label>`).join(""):"尚未配置服务"}</fieldset>
+   <fieldset><legend>授权服务</legend>${scopeNote()}${names.length?names.map(name=>scopeChoice(name,"grant-domain",g?.domains.includes(name))).join(""):"尚未配置服务"}</fieldset>
    <div class="two"><label>从现在起有效天数<input id="grant-days" type="number" required min="1" max="365" value="${g?Math.max(1,Math.ceil((g.expires-now())/86400)):30}"></label>
    <label>总额度（MiB）<input id="grant-limit" type="number" required min="0.0000009" max="1048576" step="any" value="${g?g.limit/1048576:10}"></label></div>
    <p class="quiet">${g?"已用额度不会清零。调整后，请到局域网端同步授权。":"额度按固定服务正文和 HTTPS 隧道双向字节计量。配对成功后，管理密钥仍由管理员保管。"}</p>`,
@@ -527,6 +853,7 @@ function grantDialog(g) {
     }
     await refresh();toast("授权已更新");
   });
+  bindScope("grant-target");
 }
 function pairDialog(){
   dialog("绑定服务器",`
@@ -574,15 +901,21 @@ function verifyView(){
 }
 function historyView(){
   const eventLabels={
+    "upstream.enable":"启用网络出口","upstream.disable":"停用网络出口","upstream.check":"核验网络出口",
     "client.assign":"指定受管程序授权","client.detach":"暂停受管程序授权","client.save":"保存应用授权","client.rotate":"轮换应用密钥","client.revoke":"撤销应用授权","web.connect":"建立 HTTPS 通道",
     "policy.save":"保存分流策略","policy.restore":"恢复分流策略","service.read":"批准服务响应",
     "grant.issue":"签发配对码","grant.update":"调整授权","grant.redeem":"完成配对",
     "grant.revoke":"撤销授权","device.pair":"绑定服务器","device.refresh":"同步授权","device.unpair":"解除绑定"
   };
+  const scope=e=>{
+    const t=targetOf(String(e.scope||""));
+    if(siteOf(t)&&t.port>=1&&t.port<=8)return slotName(t);
+    return e.action.startsWith("upstream.")?"网络出口":"控制台";
+  };
   $("view").innerHTML=`<section class="card">
    <div class="card-head"><div><h2>近期操作</h2><p>保留最近 100 条成功变更和受控读取。记录中没有请求正文、域名或配对码。</p></div></div>
    <div class="list">${state.events.map(e=>`<div class="list-row"><div class="node-icon">${icon(e.action==="service.read"?"globe":e.action.startsWith("policy.")?"route":"key")}</div><div class="main">
-   <h3>${html(eventLabels[e.action]||"管理操作")}</h3><p>${html(slotName(targetOf(e.scope)))}</p></div><time>${time(e.at)}</time></div>`).join("")||empty("history","尚无操作","保存策略、绑定设备或读取服务后，记录会显示在这里。")}</div></section>`;
+   <h3>${html(eventLabels[e.action]||"管理操作")}</h3><p>${html(scope(e))}</p></div><time>${time(e.at)}</time></div>`).join("")||empty("history","尚无操作","保存策略、绑定设备或读取服务后，记录会显示在这里。")}</div></section>`;
 }
 function checkOptions(){
   const cfg=state.observations;
@@ -652,7 +985,7 @@ $("dialog-form").onsubmit=async e=>{
 $("modal").addEventListener("cancel",e=>{if($("modal").dataset.busy==="true")e.preventDefault()});
 $("modal").addEventListener("close",()=>{
   if($("modal").open)return;
-  modalHandler=null;$("dialog-body").replaceChildren();$("dialog-actions").replaceChildren();$("dialog-error").textContent="";
+  clearTransfer();modalHandler=null;$("dialog-body").replaceChildren();$("dialog-actions").replaceChildren();$("dialog-error").textContent="";
 });
 $("refresh").onclick=e=>{
   const b=e.currentTarget;
@@ -720,13 +1053,67 @@ function measureView(){
 // Only bounded status values are polled. Configuration and inputs stay local
 // to the current editor until an operator explicitly refreshes or saves.
 const liveReasons={link:"请核对有线接入。",address:"受管地址已发生变化。",route:"请核对已确认的连接路径。",wireless:"发现额外无线连接。",changed:"请在工作站复核接入变化。",filter:"未能确认工作站网络规则，请核对后恢复。",unknown:"暂时无法核对接入。",scope:"授权范围有变化，请管理员核对原始部署配置。",stale:"最近状态已过期。",offline:"状态暂不可用，请检查管理连接。"};
-function acceptSnapshot(record){
-  if(!state?.web)return;
+const livePages=new Set(["routes","web","upstreams"]);
+const validCount=value=>Number.isSafeInteger(value)&&value>=0;
+const stampValid=value=>validCount(value)&&value>0&&value<=8640000000000;
+function acceptSnapshot(record,started=Date.now()){
+  if(!state)return;
+  if(validCount(record.version))remoteVersion=record.version;
+  const g=record.gateway;
+  clearTimeout(gatewayTimer);
+  gatewayUntil=0;
+  if(g && typeof g==="object"){
+    state.gateway=g;
+    gatewayObserved=record.now;
+    if(stampValid(g.checked)&&stampValid(record.now)&&g.checked<=record.now){
+      const remaining=15-(record.now-g.checked);
+      if(remaining>0){
+        gatewayUntil=started+remaining*1000;
+        const delay=Math.min(remaining*1000,Math.max(0,gatewayUntil-Date.now()));
+        gatewayTimer=setTimeout(()=>{gatewayUntil=0;if(state)paintGateway()},delay);
+      }
+    }
+  }
+  if(!state.web)return;
   const data=record.web||record;
+  if(!data.lease||!data.activity||!stampValid(record.now)){liveUntil=0;return}
   state.web.lease=data.lease;state.web.activity=data.activity;
-  remoteVersion=record.version;
   const remaining=data.lease.checked>0?Math.max(0,10-(record.now-data.lease.checked)):10;
-  liveUntil=Date.now()+Math.min(9000,remaining*1000);
+  liveUntil=started+Math.min(9000,remaining*1000);
+}
+function gatewayBytes(value){
+  if(value<1048576)return bytes(value);
+  const unit=value>=2**40?40:value>=2**30?30:20;
+  return (value/2**unit).toLocaleString("zh-CN",{maximumFractionDigits:2})+" "+({20:"MiB",30:"GiB",40:"TiB"})[unit];
+}
+function paintGateway(){
+  const card=$("gateway-card"),g=state?.gateway;
+  $("footer-hint").textContent=g?"端口按接线记录标注。应用授权与整机通道分别核对，统计范围不同。":"仅处理已授权的服务和应用连接。端口按接线记录标注，普通程序的全部流量未被接管。";
+  card.hidden=!g||!livePages.has(page);
+  if(card.hidden){delete card.dataset.status;card.replaceChildren();return}
+  const workstation=isSite();
+  const correct=g.scope===(workstation?"workstation":"hub");
+  const dated=correct&&stampValid(g.checked)&&stampValid(gatewayObserved)&&g.checked<=gatewayObserved;
+  const counters=["sent","received","blocked","dns"].every(key=>validCount(g[key]));
+  const recent=dated&&Date.now()<gatewayUntil;
+  const status=recent&&counters&&(g.state==="ready"||g.state==="held")?g.state:"unknown";
+  const badge=status==="ready"?tag("已就绪","ok"):status==="held"?tag("需复核","review"):tag("未核实","review");
+  const stamp=!dated?"暂无可信时间":time(g.checked)+(recent?"":" · 状态已过期");
+  const metric=(key,label,mark,packets=false)=>{
+    const n=g[key],valid=status!=="unknown"&&validCount(n);
+    const text=!valid?"—":packets?n.toLocaleString("zh-CN")+" 包":gatewayBytes(n);
+    return `<div data-counter="${key}"><dt>${icon(mark)}${label}</dt><dd>${html(text)}</dd></div>`;
+  };
+  const description=workstation?"端口规则只用于已登记的应用与服务。整机通道独立运行，核验结果不改变出口。":"仅显示服务器侧的通道状态。核验结果不改变出口，应用授权另行核对。";
+  card.dataset.status=status;
+  card.innerHTML=`<div class="gateway-head">
+    <div class="inline"><h2 id="gateway-heading">${workstation?"工作站":"服务器"} · 整机加密通道</h2>${badge}</div>
+    <small>最近核对 · ${html(stamp)}</small>
+   </div>
+   <dl class="gateway-metrics">
+    ${metric("sent","累计发送","send")}${metric("received","累计接收","receive")}
+    ${metric("blocked","累计阻止","deny",true)}${metric("dns","DNS 累计","globe",true)}
+   </dl><p class="gateway-note">${status==="unknown"?"当前状态未核实。":""}${description}</p>`;
 }
 function currentLease(){
   const w=state.web;
@@ -747,39 +1134,52 @@ function safetyNotice(){
   return message||version?`<p class="note warning">${html((message+version).trim())}</p>`:"";
 }
 function liveMetrics(){
-  const a=state.web.activity;
-  return kpi("当前会话",a.active,a.accepted+" 次获准连接")+
-     kpi("已批准双向字节",bytes(a.counted),"本次服务启动以来")+
-     kpi("已阻止",a.denied+a.stopped,"拒绝及主动终止");
+  const a=state.web.activity,separate=!!state.gateway;
+  return kpi(separate?"应用会话":"当前会话",a.active,a.accepted+" 次获准连接")+
+     kpi(separate?"应用双向用量":"已批准双向字节",bytes(a.counted),"本次服务启动以来")+
+     kpi(separate?"应用已阻止":"已阻止",a.denied+a.stopped,"拒绝及主动终止");
 }
 function paintLive(){
-  if(!state?.web)return;
+  if(!state)return;
+  paintGateway();
+  if($("exit-note")){
+    $("exit-note").innerHTML=versionNotice();
+    syncExitControls();
+  }
+  if(!state.web)return;
   if($("status-strip"))$("status-strip").innerHTML=stripContent();
   if($("lease-tag"))$("lease-tag").innerHTML=leaseTag();
   if($("status-note"))$("status-note").innerHTML=safetyNotice();
   if($("live-kpis"))$("live-kpis").innerHTML=liveMetrics();
 }
 async function pollLive(){
-  if(livePoll||document.hidden||!state?.web||!["routes","web"].includes(page))return;
-  const old=state;
+  if(livePoll||document.hidden||!state||!(state.web||state.gateway)||!livePages.has(page))return;
+  const old=state,started=Date.now();
   livePoll=true;
   try{
-    const response=await fetch("/api/live",{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(3500)});
+    const response=await fetch("/api/live",{cache:"no-store",credentials:"same-origin",redirect:"error",signal:AbortSignal.timeout(3500)});
     if(old!==state)return;
     if(response.status===401){showLogin();return}
     if(!response.ok)throw Error();
     const data=await response.json();
-    if(old===state)acceptSnapshot(data);
+    if(old===state)acceptSnapshot(data,started);
   }catch{
-    if(old===state)liveUntil=0;
+    if(old===state){liveUntil=0;gatewayUntil=0}
   }finally{livePoll=false;paintLive()}
 }
 setInterval(pollLive,4000);
-setInterval(()=>{if(!document.hidden&&state?.web&&Date.now()>=liveUntil&&liveUntil!==0){liveUntil=0;paintLive()}},1000);
+setInterval(()=>{
+  if(document.hidden||!state)return;
+  const expired=liveUntil&&Date.now()>=liveUntil;
+  const old=gatewayUntil&&Date.now()>=gatewayUntil;
+  if(expired)liveUntil=0;
+  if(old)gatewayUntil=0;
+  if(expired||old)paintLive();
+},1000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){paintLive();pollLive()}});
 function stripContent(){
   const {activity,domains}=state.web;
-  return `<span class="inline">${icon("shield")}${leaseTag()}</span><span>${domains.length} 个 HTTPS 目标</span><span>${activity.active} 个活动连接</span><span>${bytes(activity.counted)} 双向用量</span>`;
+  return `<span class="inline">${icon("shield")}${state.gateway?"已登记应用":""}${leaseTag()}</span><span>${domains.length} 个 HTTPS 目标</span><span>${activity.active} 个活动连接</span><span>${bytes(activity.counted)} 双向用量</span>`;
 }
 function webStrip(){
   if (!state.web) return "";
@@ -794,7 +1194,7 @@ function clientSummary(c) {
     <div class="inline"><h3>${html(c.name)}</h3>${status}${chosen?tag("已分配给受管程序","accent"):""}</div>
     <small>${html(slotName(c.target))} · 截止 ${time(c.expires)}</small>
    </div>
-   <div class="client-targets">${c.domains.map(d=>tag(d)).join("")}</div>
+   <div class="client-targets">${c.domains.map(d=>clientTarget(c,d)).join("")}</div>
    <progress class="meter" max="${c.limit}" value="${c.used}" aria-label="双向用量"></progress>
    <div class="row"><small>${bytes(c.used)} / ${bytes(c.limit)}</small>
    <div class="inline">
@@ -808,12 +1208,7 @@ function clientSummary(c) {
 function webView() {
   const w=state.web;
   $("actions").innerHTML=button("issue-client","新建应用授权","plus","primary");
-  const targetRows=w.domains.map(d=>{
-    const row=state.plans[keyFor(selected)];
-    const match=row.rules.find(r=>d===r.value||(r.kind==="DOMAIN-SUFFIX"&&d.endsWith("."+r.value)));
-    const action=match?.action||row.default;
-    return `<div class="row scope-domain"><code>${html(d)}</code>${tag(actionName(action),action==="deny"?"review":"accent")}</div>`;
-  }).join("");
+  const targetRows=w.domains.map(d=>`<div class="row scope-domain"><code>${html(d)}</code>${routeLabel(d,selected)}</div>`).join("");
   $("view").innerHTML=`<div class="kpis" id="live-kpis">${liveMetrics()}</div>
    <div id="status-note" role="status">${safetyNotice()}</div>
    <section class="card">
@@ -822,8 +1217,9 @@ function webView() {
     ${w.clients.length?w.clients.map(clientSummary).join(""):empty("key","暂无应用授权","先选择端口和目标。服务只接受已登记的 HTTPS 目标及 TCP 443。")}
    </section>
    <section class="card">
-    <div class="card-head"><div><h2>已登记的 HTTPS 目标</h2><p>仅展示已保存的端口策略。访问还需满足授权范围、剩余额度和服务器策略。</p></div>
+    <div class="card-head"><div><h2>已登记的 HTTPS 目标</h2><p>仅展示已保存的端口策略。${isSite()?"访问还需满足授权范围、剩余额度和服务器策略。":"应用可固定其他出口，端口拒绝始终优先。"}</p></div>
      <select id="web-target" aria-label="查看端口策略" class="picker">${targetOptions()}</select></div>
+    ${scopeNote()}
     <div class="domain-list">${targetRows}</div>
    </section>
    <p class="note">代理入口 <code>${html(w.endpoint)}</code>。CONNECT 请求只按完整主机名和端口匹配，不会解密目标网站的内容。计量包含加密握手和上、下行数据，可能超过文件大小。</p>`;
@@ -852,45 +1248,66 @@ function webView() {
 }
 function clientDialog(item) {
   const t=item?.target||selected;
+  const pins=state.role==="hub";
+  const policy=pins?'<p class="scope-note">勾选域名后可固定出口，默认按端口策略。端口拒绝优先。固定出口不可用时保留原选择，不会改走别处。</p>':scopeNote();
   dialog(item?"调整应用授权":"新建应用授权",`
     <label>授权名称<input id="web-name" required maxlength="40" placeholder="例如，开发终端" value="${html(item?.name||"")}"></label>
     <label>站点与端口<select id="web-position" ${item?"disabled":""}>${options(availableTargets().map(t=>({id:keyFor(t),label:slotName(t)})),keyFor(t))}</select></label>
-    <fieldset><legend>获准访问的站点</legend><div class="client-choices">${state.web.domains.map(d=>`<label class="check"><input name="web-host" type="checkbox" value="${html(d)}" ${item?.domains.includes(d)?"checked":""}><code>${html(d)}</code></label>`).join("")}</div></fieldset>
+    <fieldset><legend>获准访问的站点</legend>${policy}<div class="client-choices ${pins?"pin-choices":""}">
+     ${state.web.domains.map(d=>pins?pinChoice(d,item):scopeChoice(d,"web-host",item?.domains.includes(d))).join("")}
+    </div></fieldset>
     <div class="two">
       <label>有效天数<input type="number" min="1" max="365" required id="web-days" value="${item?Math.max(1,Math.ceil((item.expires-now())/86400)):30}"></label>
       <label>总额度（MiB）<input type="number" min="0.0000009" max="1048576" step="any" required id="web-limit" value="${item?item.limit/1048576:100}"></label>
     </div>
+    ${!item&&pins&&state.web.publicCA?'<label class="check"><input type="checkbox" id="mobile-ticket">生成两分钟有效的 Shadowrocket 单次导入地址</label><p class="quiet">持有该地址的人可先行下载你的专用配置，请只在本人手机和私密环境中使用。其余未勾选站点直连。</p>':""}
     <p class="quiet">从保存时重新计算有效期，已用额度保留。只允许精确主机名的 HTTPS 443。</p>`,item?"保存变更":"生成配置",async()=>{
      const domains=all("input[name=web-host]:checked").map(x=>x.value);
      if(!domains.length)throw Error("请至少选择一个站点");
+     if(pins&&remoteVersion!==state.version)throw Error("配置已在其他会话更新。请刷新后重新核对出口和域名范围。");
      const r=await api("client/save",{version:state.version,target:targetOf($("web-position").value),name:$("web-name").value.trim(),id:item?.id||"",
-       domains,days:Number($("web-days").value),limit:Math.round(Number($("web-limit").value)*1048576)});
+       domains,...(pins?{pins:clientPins(item,domains)}:{}),...($("mobile-ticket")?.checked?{mobileHandoff:true}:{}),days:Number($("web-days").value),limit:Math.round(Number($("web-limit").value)*1048576)});
      if(!item)return showExports(r);
      await refresh();toast("应用授权已更新")
   });
+  bindScope("web-position");
+  if(pins)bindPins();
 }
-function feedMarkup(item){
+const profileFiles={curl:"curl.conf",mihomo:"mihomo.yaml",shadowrocket:"shadowrocket.conf"};
+function feedMarkup(item,mobileDownload=false){
   const base=state.web.endpoint+"/profiles/"+item.id+"/";
-  const formats=state.web.publicCA?["curl.conf","mihomo.yaml"]:["curl.conf"];
-  return `<p>更新地址需要这份配置对应的 HTTP Basic 凭据。单独的地址不能下载配置。</p>${formats.map(f=>`<p class="secret">${html(base+f)}</p>`).join("")}`;
+  const link=f=>`<p class="secret">${html(base+profileFiles[f])}</p>`;
+  const basic=`<p>更新地址需要这份配置对应的 HTTP Basic 凭据。单独的地址不能下载配置。</p>${link("curl")}`;
+  if(state.web.publicCA!==true)return basic;
+  return basic+link("mihomo")+`<p class="note warning"><strong>Shadowrocket · 手机自选试用</strong><br>
+    仅获准的完整域名使用固定节点，其余流量直连（FINAL,DIRECT）。本配置不提供自动回退，也不保护整机流量。请先核对客户端全局路由和回退设置，再决定是否使用。</p>
+    ${mobileDownload?button("download-shadowrocket","下载 shadowrocket.conf","import"):""}
+    ${link("shadowrocket")}`;
 }
 function showFeed(item){
   dialog("订阅地址",feedMarkup(item)+`<p class="quiet">若客户端无法为订阅更新提供单独的 HTTP Basic 认证，请使用本地配置文件。切勿把管理密钥放入订阅地址。</p>`,"完成",async()=>{});
   $("cancel-dialog").hidden=true;
 }
 async function showExports(result){
-  const formats=Object.keys(result.profiles||{});
-  const file={curl:"curl.conf",mihomo:"mihomo.yaml"};
+  const formats=Object.keys(profileFiles).filter(f=>(f==="curl"||state.web.publicCA===true)&&
+    typeof result.profiles?.[f]==="string"&&result.profiles[f].length);
   dialog("保存客户端配置",`<p class="note warning">凭据只在此时生成，文件包含完整访问密钥。请保存在本人专用目录，避免同步或公开分享。</p>
-    <div class="flex">${formats.map(f=>button("download-"+f,"下载 "+file[f],"import")).join("")}</div>
+    <div class="flex">${formats.filter(f=>f!=="shadowrocket").map(f=>button("download-"+f,"下载 "+profileFiles[f],"import")).join("")}</div>
     ${!state.web.publicCA?'<p class="quiet">本地证书模式下，curl 需要在工作目录中放入经独立核验的 proxy-ca.pem。不会生成跳过证书校验的配置。</p>':""}
-    ${feedMarkup(result.client)}`,"完成",async()=>{});
+    ${result.mobile?.url?`<h3>Shadowrocket 单次导入</h3><p>在 ${time(result.mobile.expires)} 前只可领取一次。勿转发、截图或通过会预览链接的聊天软件中转。过期后应用密钥仍需单独管理。</p><p class="secret" id="mobile-transfer">${html(result.mobile.url)}</p>`:result.mobile===null?'<p>单次导入暂不可用，请下载本地配置。</p>':""}
+    ${feedMarkup(result.client,formats.includes("shadowrocket"))}`,"完成",async()=>{});
   $("cancel-dialog").hidden=true;
+  if($("mobile-transfer")){
+    const remaining=Number.isSafeInteger(result.mobile.expires)?result.mobile.expires-now():0;
+    result.mobile=null;
+    transferLimit=Date.now()+Math.max(0,Math.min(119,remaining-1))*1000;
+    guardTransfer();
+  }
   for(const f of formats){
     $("download-"+f).onclick=()=>{
       const data=new Blob([result.profiles[f]],{type:"application/octet-stream"});
       const url=URL.createObjectURL(data),link=document.createElement("a");link.href=url;
-      link.download="pathloom-"+file[f];document.body.append(link);link.click();link.remove();
+      link.download="pathloom-"+profileFiles[f];document.body.append(link);link.click();link.remove();
       setTimeout(()=>URL.revokeObjectURL(url),5000);
     };
   }

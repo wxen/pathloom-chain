@@ -33,6 +33,8 @@ const (
 var idPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
 type Config struct {
+	Upstreams      []Upstream  `json:"upstreams,omitempty"`
+	GatewayReport  string      `json:"gatewayReport,omitempty"`
 	Web            *WebAccess  `json:"web,omitempty"`
 	OptionalChecks []choice    `json:"optionalChecks,omitempty"`
 	Role           string      `json:"role"`
@@ -106,6 +108,9 @@ func (c *Config) actions() map[string]bool {
 	set := map[string]bool{policy.Direct: true, policy.Deny: true}
 	for _, p := range c.Peers {
 		set[p.ID] = true
+	}
+	for _, u := range c.Upstreams {
+		set[u.ID] = true
 	}
 	for _, o := range c.Origins {
 		set[o.Group] = true
@@ -287,6 +292,9 @@ func (c *Config) validate() error {
 			}
 		}
 		seen[key] = true
+	}
+	if err := c.validateUpstreams(); err != nil {
+		return err
 	}
 	safe, err := c.Start.Normalize(c.actions())
 	if err != nil {

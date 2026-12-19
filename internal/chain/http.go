@@ -1,12 +1,14 @@
 package chain
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"os"
 	"regexp"
@@ -22,6 +24,10 @@ import (
 var assets embed.FS
 
 type App struct {
+	transfers     handoffSlot
+	uplinkStatus  linkStatus
+	dialUpstream  func(context.Context, Upstream, string) (net.Conn, error)
+	checkUpstream func(context.Context, Upstream, string) error
 	streams       streamStats
 	dialWeb       dialPublicFunc
 	observationMu sync.Mutex
@@ -39,6 +45,7 @@ func Open(c Config, dir string) (*App, error) {
 	if e := c.validate(); e != nil {
 		return nil, e
 	}
+	c.loadUpstreams()
 	s, e := openVault(dir, c)
 	if e != nil {
 		return nil, e
@@ -137,7 +144,7 @@ func (a *App) snapshot(csrf string) map[string]any {
 	}
 	checked, checks, revision := a.reportWithRevision()
 	return map[string]any{
-		"web": a.webView(d), "observations": a.observationView(revision, checked > 0), "hasReport": a.cfg.Role == Site && a.cfg.Report != "", "measurement": a.measurements.view(a.now()), "role": a.cfg.Role, "title": a.cfg.Title, "peers": peers, "catalog": catalog, "sites": a.cfg.Sites,
+		"upstreams": a.linkViews(d), "gateway": a.gatewayView(), "web": a.webView(d), "observations": a.observationView(revision, checked > 0), "hasReport": a.cfg.Role == Site && a.cfg.Report != "", "measurement": a.measurements.view(a.now()), "role": a.cfg.Role, "title": a.cfg.Title, "peers": peers, "catalog": catalog, "sites": a.cfg.Sites,
 		"plans": d.Plans, "undo": undo, "events": d.Events, "version": d.Version, "grants": grants,
 		"bindings": links, "csrf": csrf, "now": a.now().Unix(), "reportAt": checked, "checks": checks,
 	}
@@ -218,6 +225,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := r.URL.Path
+	if strings.HasPrefix(path, "/handoff/") {
+		a.redeemMobile(w, r)
+		return
+	}
 	if strings.HasPrefix(path, "/profiles/") {
 		a.subscription(w, r)
 		return
@@ -290,7 +301,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if path == "/api/live" && r.Method == "GET" {
 		d := a.store.view()
-		send(w, 200, map[string]any{"lease": a.networkLease(d), "version": d.Version, "now": a.now().Unix(), "activity": a.streams.view()})
+		send(w, 200, map[string]any{"gateway": a.gatewayView(), "lease": a.networkLease(d), "version": d.Version, "now": a.now().Unix(), "activity": a.streams.view()})
 		return
 	}
 	if path == "/api/state" && r.Method == "GET" {
@@ -389,6 +400,27 @@ type planInput struct {
 func (a *App) api(r *http.Request) (any, error) {
 	ok := map[string]bool{"ok": true}
 	switch r.URL.Path {
+	case "/api/upstream/enable":
+		var in struct {
+			ID      string `json:"id"`
+			Version uint64 `json:"version"`
+			Enabled *bool  `json:"enabled"`
+		}
+		if parse(r, &in) != nil || in.Enabled == nil {
+			return nil, errInvalid
+		}
+		return ok, a.setUpstream(in.Version, in.ID, *in.Enabled)
+	case "/api/upstream/check":
+		var in struct {
+			ID string `json:"id"`
+		}
+		if parse(r, &in) != nil {
+			return nil, errInvalid
+		}
+		if !a.allow("upstream-check:"+peerKey(r), 12, time.Minute) {
+			return nil, errQuota
+		}
+		return a.verifyUpstream(r.Context(), in.ID)
 	case "/api/client/assign":
 		var selectInput struct {
 			Version uint64  `json:"version"`
@@ -403,11 +435,19 @@ func (a *App) api(r *http.Request) (any, error) {
 		if parse(r, &in) != nil {
 			return nil, errInvalid
 		}
+		if in.MobileHandoff && (a.cfg.Role != Hub || !a.cfg.ACME || in.ID != "" || r.URL.Path != "/api/client/save") {
+			return nil, errInvalid
+		}
 		item, credential, e := a.manageClient(in, strings.TrimPrefix(r.URL.Path, "/api/client/"))
 		if e != nil {
 			return nil, e
 		}
-		return a.profileResponse(item, credential), nil
+		a.transfers.expire(a.now().Unix(), item.ID)
+		out := a.profileResponse(item, credential)
+		if in.MobileHandoff {
+			out["mobile"] = a.offerMobile(item, credential)
+		}
+		return out, nil
 	case "/api/observations":
 		var input struct {
 			Revision *uint64  `json:"revision"`

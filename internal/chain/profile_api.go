@@ -25,10 +25,11 @@ func (a *App) profileResponse(c clientInfo, pass string) map[string]any {
 		return result
 	}
 	exports := map[string]string{}
-	for _, format := range []string{"curl", "mihomo"} {
+	for _, format := range []string{"curl", "mihomo", "shadowrocket"} {
 		raw, e := a.profileData(c, pass, format)
 		if e == nil {
 			exports[format] = string(raw)
+			clear(raw)
 		}
 	}
 	result["profiles"] = exports
@@ -66,6 +67,8 @@ func (a *App) subscription(w http.ResponseWriter, r *http.Request) {
 		format = "curl"
 	case "mihomo.yaml":
 		format = "mihomo"
+	case "shadowrocket.conf":
+		format = "shadowrocket"
 	default:
 		fail(w, 404, errCatalog)
 		return
@@ -75,6 +78,7 @@ func (a *App) subscription(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, errUnsupported)
 		return
 	}
+	defer clear(raw)
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", `attachment; filename="pathloom-`+fields[1]+`"`)
 	w.WriteHeader(200)

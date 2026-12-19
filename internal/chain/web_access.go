@@ -2,6 +2,7 @@ package chain
 
 import (
 	"errors"
+	"maps"
 	"net"
 	"net/netip"
 	"net/url"
@@ -73,28 +74,31 @@ func (c *Config) validateWeb() error {
 }
 
 type clientInfo struct {
-	ID      string   `json:"id"`
-	Name    string   `json:"name"`
-	Target  Target   `json:"target"`
-	Domains []string `json:"domains"`
-	Created int64    `json:"created"`
-	Expires int64    `json:"expires"`
-	Revoked int64    `json:"revoked"`
-	Limit   int64    `json:"limit"`
-	Used    int64    `json:"used"`
+	Pins    map[string]string `json:"pins,omitempty"`
+	ID      string            `json:"id"`
+	Name    string            `json:"name"`
+	Target  Target            `json:"target"`
+	Domains []string          `json:"domains"`
+	Created int64             `json:"created"`
+	Expires int64             `json:"expires"`
+	Revoked int64             `json:"revoked"`
+	Limit   int64             `json:"limit"`
+	Used    int64             `json:"used"`
 }
 type webClient struct {
 	clientInfo
 	Digest string `json:"digest"`
 }
 type clientChange struct {
-	Version uint64   `json:"version"`
-	ID      string   `json:"id"`
-	Name    string   `json:"name"`
-	Target  Target   `json:"target"`
-	Days    int      `json:"days"`
-	Limit   int64    `json:"limit"`
-	Domains []string `json:"domains"`
+	MobileHandoff bool              `json:"mobileHandoff,omitempty"`
+	Pins          map[string]string `json:"pins,omitempty"`
+	Version       uint64            `json:"version"`
+	ID            string            `json:"id"`
+	Name          string            `json:"name"`
+	Target        Target            `json:"target"`
+	Days          int               `json:"days"`
+	Limit         int64             `json:"limit"`
+	Domains       []string          `json:"domains"`
 }
 
 func validClientID(id string) bool {
@@ -103,7 +107,39 @@ func validClientID(id string) bool {
 func (c clientInfo) active(now int64) bool {
 	return c.Created <= now && c.Expires > now && c.Revoked == 0
 }
+
+// A pin is an explicit choice by the administrator, never a fallback.
+// A blocked port policy always wins, and a stale pin is never silently cleared.
+func (c clientInfo) validPins(config Config, db *database, original map[string]string) bool {
+	if len(c.Pins) == 0 {
+		return true
+	}
+	if config.Role != Hub || len(c.Pins) > len(c.Domains) {
+		return false
+	}
+	for name, id := range c.Pins {
+		if !slices.Contains(c.Domains, name) || id == "" {
+			return false
+		}
+		if id == policy.Direct {
+			continue
+		}
+		// Older records can outlive a retired upstream. A revoked digest
+		// cannot be restored by editing or reusing the grant.
+		if c.Revoked != 0 && idPattern.MatchString(id) && id != policy.Deny && id != "reject" {
+			continue
+		}
+		u, ok := config.upstream(id)
+		if !ok || db != nil && original[name] != id && !u.allowed(db, name) {
+			return false
+		}
+	}
+	return true
+}
 func (c webClient) validate(config Config) bool {
+	if !c.clientInfo.validPins(config, nil, nil) {
+		return false
+	}
 	if !validClientID(c.ID) || !config.permits(c.Target) || !validLabel(c.Name, 40) || c.Created <= 0 || c.Created >= c.Expires || c.Expires > 1<<40 || c.Used < 0 || c.Limit < 1 || c.Limit > 1<<40 || c.Used > c.Limit {
 		return false
 	}
@@ -145,6 +181,7 @@ func (a *App) manageClient(r clientChange, mode string) (clientInfo, string, err
 				return errCredential
 			}
 			c.Revoked = max(now, c.Created)
+			c.Pins = nil
 			if d.Workload == c.ID {
 				d.Workload = ""
 			}
@@ -187,8 +224,15 @@ func (a *App) manageClient(r clientChange, mode string) (clientInfo, string, err
 			} else if c.Target != r.Target || !c.active(now) || r.Limit < c.Used {
 				return errCredential
 			}
+			previousPins := c.Pins
+			if r.Pins != nil {
+				c.Pins = maps.Clone(r.Pins)
+			}
 			c.Name = r.Name
 			c.Domains = slices.Clone(r.Domains)
+			if !c.clientInfo.validPins(a.cfg, d, previousPins) {
+				return errDenied
+			}
 			c.Limit = r.Limit
 			c.Expires = now + int64(r.Days)*86400
 		default:
@@ -304,11 +348,20 @@ func (a *App) authorizeWeb(d *database, p webPrincipal, host string, now time.Ti
 	if action == policy.Deny {
 		return "", errDenied
 	}
+	if !p.Paired && a.cfg.Role == Hub {
+		if pinned, chosen := d.Clients[p.ID].Pins[host]; chosen {
+			action = pinned
+		}
+	}
 	if action == policy.Direct {
 		return action, nil
 	}
-	if a.cfg.Role != Site {
-		return "", errDenied
+	if a.cfg.Role == Hub {
+		u, ok := a.cfg.upstream(action)
+		if !ok || !u.allowed(d, host) {
+			return "", errDenied
+		}
+		return action, nil
 	}
 	peer, ok := a.cfg.peer(action)
 	b, bound := d.Bindings[bindKey(p.Target, action)]

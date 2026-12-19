@@ -29,13 +29,17 @@ func (s Spec) GoString() string { return s.String() }
 // anchor. The HTTP outbound cannot load a per-proxy CA from a companion path.
 var ErrMihomoPrivateCA = errors.New("Mihomo 导出要求代理使用受信任的公开证书。私有证书请使用 curl 和配套的 proxy-ca.pem")
 
+// ErrShadowrocketPrivateCA keeps the optional mobile profile on normal public
+// certificate validation. Profiles never install trust anchors.
+var ErrShadowrocketPrivateCA = errors.New("Shadowrocket 试用配置要求代理使用受信任的公开证书")
+
 // Render returns plaintext sensitive bytes. The caller must keep the file
 // owner-only, out of logs, browser storage, source control and public links.
 // curl only selects and authenticates to the proxy. The server must enforce
 // every CONNECT destination even when the client has its own routing rules.
 // Private CA curl profiles require proxy-ca.pem in the working directory.
 func Render(s Spec, format string) ([]byte, error) {
-	if format != "curl" && format != "mihomo" {
+	if format != "curl" && format != "mihomo" && format != "shadowrocket" {
 		return nil, errors.New("不支持此客户端格式")
 	}
 	host, port, ok := endpoint(s.Endpoint)
@@ -64,6 +68,21 @@ func Render(s Spec, format string) ([]byte, error) {
 		if !s.PublicCA {
 			out.WriteString("proxy-cacert = \"proxy-ca.pem\"\n")
 		}
+		return out.Bytes(), nil
+	}
+	if format == "shadowrocket" {
+		if !s.PublicCA {
+			return nil, ErrShadowrocketPrivateCA
+		}
+		// This opt-in, split-routing profile is deliberately limited to a
+		// single named node and exact hosts. Unmatched traffic goes direct.
+		// No groups or client fallback settings are installed. The service
+		// still independently enforces the grant and TCP 443 restriction.
+		fmt.Fprintf(&out, "[Proxy]\nPathloom=https,%s,%d,%s,%s\n\n[Rule]\n", host, port, s.Username, s.Password)
+		for _, name := range s.Domains {
+			fmt.Fprintf(&out, "DOMAIN,%s,Pathloom\n", name)
+		}
+		out.WriteString("FINAL,DIRECT\n")
 		return out.Bytes(), nil
 	}
 	if !s.PublicCA {

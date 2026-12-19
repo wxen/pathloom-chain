@@ -48,7 +48,7 @@ func (a *App) ticket(d *database, p webPrincipal, name string) (routeTicket, err
 		return routeTicket{}, e
 	}
 	t := routeTicket{who: p, domain: name, action: action}
-	if action != policy.Direct {
+	if action != policy.Direct && a.cfg.Role == Site {
 		t.grantID = d.Bindings[bindKey(p.Target, action)].Grant.ID
 	}
 	return t, nil
@@ -154,6 +154,21 @@ func (a *App) openWeb(ctx context.Context, d *database, t routeTicket) (net.Conn
 			dial = publicSocket
 		}
 		return dial(ctx, t.domain)
+	}
+	if a.cfg.Role == Hub {
+		u, ok := a.cfg.upstream(t.action)
+		if !ok || !u.allowed(d, t.domain) {
+			return nil, errDenied
+		}
+		dial := a.dialUpstream
+		if dial == nil {
+			dial = publicUpstream
+		}
+		conn, err := dial(ctx, u, t.domain)
+		if err != nil {
+			return nil, errOffline
+		}
+		return conn, nil
 	}
 	peer, ok := a.cfg.peer(t.action)
 	if !ok {
@@ -351,6 +366,21 @@ func (a *App) connect(w http.ResponseWriter, r *http.Request, workload bool) {
 	if cl.SetDeadline(time.Time{}) != nil {
 		return
 	}
+	// Plain HTTP input must never be sent into an operator uplink. End-to-end
+	// certificate verification remains the responsibility of the original client.
+	if a.cfg.Role == Hub && ticket.action != policy.Direct {
+		if cl.SetReadDeadline(time.Now().Add(10*time.Second)) != nil {
+			return
+		}
+		head, err := buffer.Reader.Peek(6)
+		if err != nil || !startsTLS(head) {
+			a.streams.denied.Add(1)
+			return
+		}
+		if cl.SetReadDeadline(time.Time{}) != nil {
+			return
+		}
+	}
 	a.streams.accepted.Add(1)
 	a.copyWeb(r.Context(), ticket, cl, buffer.Reader, up)
 }
@@ -418,6 +448,10 @@ func (a *App) previewWeb(name, action string, target Target, d *database) bool {
 	}
 	if action == policy.Direct {
 		return true
+	}
+	if a.cfg.Role == Hub {
+		u, ok := a.cfg.upstream(action)
+		return ok && u.allowed(d, name)
 	}
 	link, ok := d.Bindings[bindKey(target, action)]
 	return ok && !link.Suspended && link.Grant.active(a.now().Unix()) && link.Grant.Used < link.Grant.Limit && slices.Contains(link.Grant.Domains, name)

@@ -321,6 +321,7 @@ func (a *App) expireTransientState(ctx context.Context) {
 		case <-ticker.C:
 			now := a.now()
 			a.measurements.view(now)
+			a.transfers.expire(now.Unix(), "")
 			a.auth.mu.Lock()
 			for id, b := range a.auth.rates {
 				if now.Sub(b.Start) >= 15*time.Minute {
