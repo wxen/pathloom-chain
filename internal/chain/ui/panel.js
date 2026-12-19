@@ -155,6 +155,7 @@ function render(){
     ["routes","分流策略","route"],
     ["grants",isSite()?"服务器绑定":"设备授权",isSite()?"plug":"key"],
     [isSite()?"verify":"catalog",isSite()?"链路验证":"服务目录",isSite()?"test":"layers"],
+    ...(!isSite()?[["device","终端验证","test"]]:[]),
     ...(isSite()&&state.reportAt?[["report","本机检查","shield"]]:[]),
     ["history","操作记录","history"]
   ];
@@ -174,7 +175,7 @@ function render(){
   $("footer-hint").textContent="仅管理通过 Pathloom 发起的已登记服务请求。交换机端口为接线标注，未接管整机网络。";
   $("revision").textContent="配置 v"+state.version+" · "+new Date(state.now*1000).toLocaleTimeString("zh-CN",{hour12:false})+" 更新";
   $("actions").replaceChildren();$("view").replaceChildren();
-  ({routes:routesView,grants:grantsView,catalog:catalogView,verify:verifyView,report:reportView,history:historyView})[page]();
+  ({routes:routesView,grants:grantsView,catalog:catalogView,device:measureView,verify:verifyView,report:reportView,history:historyView})[page]();
 }
 const portJack=`<svg class="jack" viewBox="0 0 46 34" aria-hidden="true">
  <rect x="1" y="1.5" width="44" height="31" rx="5" fill="currentColor" fill-opacity=".13" stroke="currentColor" stroke-width="1.5"/>
@@ -381,7 +382,7 @@ function exportText(){
 function importRules(){
   dialog("导入分流规则",`<p>支持 DOMAIN、DOMAIN-SUFFIX 和结尾的 MATCH。每行一条，整份校验通过后才替换草稿。</p>
     <label>规则文本<textarea id="import-data" class="mono" rows="8" required spellcheck="false" maxlength="32768" placeholder="DOMAIN,docs.example.test,DIRECT&#10;MATCH,REJECT"></textarea></label>
-    <p class="quiet">可用动作：${html(actions().map(o=>o.id==="direct"?"DIRECT":o.id==="deny"?"REJECT":o.id).join(" · "))}</p>`,
+    <p class="quiet">可用动作包括 ${html(actions().map(o=>o.id==="direct"?"DIRECT":o.id==="deny"?"REJECT":o.id).join(" · "))}</p>`,
     "校验并导入",async()=>{const result=await api("parse",{source:$("import-data").value});draft=result;focusRow=draft.rules.length?0:-1;graph();toast("已导入草稿，保存后生效")});
 }
 function exportRules() {
@@ -620,3 +621,34 @@ async function bootstrap(){
   }
 }
 bootstrap();
+
+function measureView(){
+  const data=state.measurement;
+  const active=data.status!=="idle" && data.ends>now();
+  const done=active&&data.status==="verified";
+  const pending=active&&!done;
+  $("actions").innerHTML=button("new-sample","生成测试链接","plus","primary");
+  $("view").innerHTML=`<section class="card">
+    <div class="card-head"><div><h2>单次 HTTPS 读取</h2><p>用自己的手机或浏览器核对这台服务器的可达性与响应完整性。</p></div>${active?tag(done?"已核验":"等待终端","accent"):""}</div>
+    ${done?`<div class="kpis">${kpi("请求耗时",data.elapsed+" ms","终端计时，含接收")}
+      ${kpi("接收大小",bytes(data.bytes),"仅计算测试样本")}
+      ${kpi("完整性","通过","SHA-256 一致")}</div>
+      <p class="description">已于 ${time(data.received)} 收到回执，至 ${time(data.ends)} 可见。</p>`:
+      empty("test",pending?(data.status==="sent"?"已发送样本，等待校验":"等待终端打开一次性链接"):"没有进行中的测试",
+      pending?"请在 "+time(data.ends)+" 前完成，稍后刷新查看结果。":"生成链接后，用手机扫描二维码，无需在手机上输入管理密钥。")}
+    <div class="row">${button("check-sample","刷新结果","refresh","flat")}
+     ${active?button("cancel-sample",done?"清除结果":"停止测试","","danger"):""}</div>
+  </section>
+  <p class="note">仅从本服务器下载 128 KiB 随机内容，一次性链接有效 5 分钟。不会发放设备授权，不占用端口配额。服务器只在内存中短暂保留状态、时间和大小。耗时由终端报告，不能作为长期带宽指标。</p>`;
+  $("check-sample").onclick=e=>busy(e.currentTarget,refresh);
+  if(active)$("cancel-sample").onclick=e=>busy(e.currentTarget,async()=>{await api("stop-measurement",{});await refresh()});
+  $("new-sample").onclick=()=>confirmAction("生成一次性测试链接？",active?"现有测试或结果将被替换，旧链接随即失效。":"每个链接只能读取一份随机样本，无权访问服务目录和管理功能。","生成链接",async()=>{
+    const invite=await api("measurement",{});
+    dialog("用终端扫码验证",`<img width="240" height="240" class="measure-qr" src="data:image/png;base64,${html(invite.image)}" alt="一次性终端测试链接">
+      <p>也可在受测浏览器打开下面的完整地址。请在 ${time(invite.ends)} 前使用。</p>
+      <p class="secret">${html(invite.url)}</p>`,"查看进度",async()=>{await refresh()});
+    $("cancel-dialog").hidden=true;
+    try{await refresh()}catch{toast("请保存链接后刷新",true)}
+    return false;
+  });
+}

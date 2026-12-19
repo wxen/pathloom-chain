@@ -8,7 +8,7 @@
 
 | 模块 | 版本 | 相关包或用途 | 主许可与上游原文 | 本地原文 |
 | --- | --- | --- | --- | --- |
-| github.com/boombuler/barcode | `v1.0.1-0.20190219062509-6c824513bacc` | otp 依赖的二维码、条码及工具包 | [MIT · Florian Sundermann](https://github.com/boombuler/barcode/blob/6c824513bacc/LICENSE) | [LICENSE](boombuler-barcode/LICENSE) |
+| github.com/boombuler/barcode | `v1.0.1-0.20190219062509-6c824513bacc` | 验证器和临时测试链接使用的二维码、条码及工具包 | [MIT · Florian Sundermann](https://github.com/boombuler/barcode/blob/6c824513bacc/LICENSE) | [LICENSE](boombuler-barcode/LICENSE) |
 | github.com/pquerna/otp | `v1.5.0` | 一次性口令及其辅助包 | [Apache-2.0](https://github.com/pquerna/otp/blob/v1.5.0/LICENSE) · [Paul Querna 的声明](https://github.com/pquerna/otp/blob/v1.5.0/NOTICE) | [LICENSE](pquerna-otp/LICENSE) · [NOTICE](pquerna-otp/NOTICE) |
 | golang.org/x/crypto | `v0.62.0` | argon2、blake2b、acme、acme/autocert | [BSD-3-Clause](https://github.com/golang/crypto/blob/v0.62.0/LICENSE) · [PATENTS](https://github.com/golang/crypto/blob/v0.62.0/PATENTS) | [LICENSE](go/LICENSE) · [PATENTS](go/PATENTS) |
 | golang.org/x/net | `v0.65.0` | idna | [BSD-3-Clause](https://github.com/golang/net/blob/v0.65.0/LICENSE) · [PATENTS](https://github.com/golang/net/blob/v0.65.0/PATENTS) | [LICENSE](go/LICENSE) · [PATENTS](go/PATENTS) |

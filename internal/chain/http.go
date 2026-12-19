@@ -22,13 +22,14 @@ import (
 var assets embed.FS
 
 type App struct {
-	cfg    Config
-	cred   credentials
-	store  *vault
-	auth   *controls
-	client *http.Client
-	pairMu sync.Mutex
-	now    func() time.Time
+	measurements measurementSlot
+	cfg          Config
+	cred         credentials
+	store        *vault
+	auth         *controls
+	client       *http.Client
+	pairMu       sync.Mutex
+	now          func() time.Time
 }
 
 func Open(c Config, dir string) (*App, error) {
@@ -132,7 +133,7 @@ func (a *App) snapshot(csrf string) map[string]any {
 	}
 	checked, checks := a.report()
 	return map[string]any{
-		"role": a.cfg.Role, "title": a.cfg.Title, "peers": peers, "catalog": catalog, "sites": a.cfg.Sites,
+		"measurement": a.measurements.view(a.now()), "role": a.cfg.Role, "title": a.cfg.Title, "peers": peers, "catalog": catalog, "sites": a.cfg.Sites,
 		"plans": d.Plans, "undo": undo, "events": d.Events, "version": d.Version, "grants": grants,
 		"bindings": links, "csrf": csrf, "now": a.now().Unix(), "reportAt": checked, "checks": checks,
 	}
@@ -190,7 +191,7 @@ func safeHeaders(h http.Header) {
 	h.Set("Cache-Control", "no-store")
 }
 
-var staticPaths = map[string]string{"/": "index.html", "/panel.css": "panel.css", "/panel.js": "panel.js", "/mark.svg": "mark.svg"}
+var staticPaths = map[string]string{"/": "index.html", "/panel.css": "panel.css", "/panel.js": "panel.js", "/mark.svg": "mark.svg", "/measure": "measure.html", "/measure.js": "measure.js"}
 
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
@@ -207,13 +208,21 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := r.URL.Path
+	if strings.HasPrefix(path, "/measure") && a.cfg.Role != Hub {
+		fail(w, 404, errCatalog)
+		return
+	}
+	if strings.HasPrefix(path, "/measure/") {
+		a.measure(w, r)
+		return
+	}
 	if filename, ok := staticPaths[path]; ok && (r.Method == "GET" || r.Method == "HEAD") {
 		raw, e := assets.ReadFile("ui/" + filename)
 		if e != nil {
 			fail(w, 404, errCatalog)
 			return
 		}
-		h.Set("Content-Type", map[string]string{"index.html": "text/html; charset=utf-8", "panel.css": "text/css; charset=utf-8", "panel.js": "text/javascript; charset=utf-8", "mark.svg": "image/svg+xml"}[filename])
+		h.Set("Content-Type", map[string]string{"index.html": "text/html; charset=utf-8", "panel.css": "text/css; charset=utf-8", "panel.js": "text/javascript; charset=utf-8", "mark.svg": "image/svg+xml", "measure.html": "text/html; charset=utf-8", "measure.js": "text/javascript; charset=utf-8"}[filename])
 		w.WriteHeader(200)
 		if r.Method == "GET" {
 			_, _ = w.Write(raw)
@@ -361,6 +370,22 @@ type planInput struct {
 func (a *App) api(r *http.Request) (any, error) {
 	ok := map[string]bool{"ok": true}
 	switch r.URL.Path {
+	case "/api/measurement", "/api/stop-measurement":
+		if a.cfg.Role != Hub {
+			return nil, errScope
+		}
+		var input struct{}
+		if parse(r, &input) != nil {
+			return nil, errInvalid
+		}
+		if r.URL.Path == "/api/stop-measurement" {
+			a.measurements.cancel()
+			return ok, nil
+		}
+		if !a.allow("test-create", 12, 5*time.Minute) {
+			return nil, errors.New("测试过于频繁，请稍后重试")
+		}
+		return a.measurements.issue("https://"+r.Host, a.now())
 	case "/api/plan", "/api/restore":
 		var in planInput
 		if parse(r, &in) != nil {

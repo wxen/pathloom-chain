@@ -160,6 +160,7 @@ func (a *App) Serve(ctx context.Context, dir string) error {
 			next.ServeHTTP(w, r)
 		})
 	}
+	go a.expireTransientState(work)
 	failed := make(chan error, 3)
 	go func() { failed <- server.ServeTLS(tcp, "", "") }()
 	if plain != nil {
@@ -275,4 +276,30 @@ func RenewLocal(c Config, dir, bundle string) error {
 		return e
 	}
 	return issueLocalCert(dir, bundle, c.Hosts)
+}
+
+func (a *App) expireTransientState(ctx context.Context) {
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			now := a.now()
+			a.measurements.view(now)
+			a.auth.mu.Lock()
+			for id, b := range a.auth.rates {
+				if now.Sub(b.Start) >= 15*time.Minute {
+					delete(a.auth.rates, id)
+				}
+			}
+			for id, s := range a.auth.sessions {
+				if expired(s, now) {
+					delete(a.auth.sessions, id)
+				}
+			}
+			a.auth.mu.Unlock()
+		}
+	}
 }
