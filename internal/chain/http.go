@@ -22,14 +22,15 @@ import (
 var assets embed.FS
 
 type App struct {
-	measurements measurementSlot
-	cfg          Config
-	cred         credentials
-	store        *vault
-	auth         *controls
-	client       *http.Client
-	pairMu       sync.Mutex
-	now          func() time.Time
+	observationMu sync.Mutex
+	measurements  measurementSlot
+	cfg           Config
+	cred          credentials
+	store         *vault
+	auth          *controls
+	client        *http.Client
+	pairMu        sync.Mutex
+	now           func() time.Time
 }
 
 func Open(c Config, dir string) (*App, error) {
@@ -55,36 +56,37 @@ type Check struct {
 	Summary string `json:"summary"`
 }
 type report struct {
-	Schema int     `json:"schema"`
-	Checks []Check `json:"checks"`
+	Revision uint64  `json:"revision,omitempty"`
+	Schema   int     `json:"schema"`
+	Checks   []Check `json:"checks"`
 }
 
 var checkID = regexp.MustCompile(`^[a-z][a-z0-9_]{0,47}$`)
 
-func (a *App) report() (int64, []Check) {
+func (a *App) reportWithRevision() (int64, []Check, uint64) {
 	if a.cfg.Role != Site || a.cfg.Report == "" {
-		return 0, nil
+		return 0, nil, 0
 	}
 	info, e := os.Lstat(a.cfg.Report)
 	if e != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-		return 0, nil
+		return 0, nil, 0
 	}
 	data, e := readLimited(a.cfg.Report, 64<<10)
 	if e != nil {
-		return 0, nil
+		return 0, nil, 0
 	}
 	var r report
 	if decode(data, &r) != nil || r.Schema != 1 || len(r.Checks) > 100 {
-		return 0, nil
+		return 0, nil, 0
 	}
 	ids := map[string]bool{}
 	for _, q := range r.Checks {
 		if !checkID.MatchString(q.ID) || ids[q.ID] || !validLabel(q.Summary, 160) || (q.Status != "pass" && q.Status != "review" && q.Status != "unknown") {
-			return 0, nil
+			return 0, nil, 0
 		}
 		ids[q.ID] = true
 	}
-	return info.ModTime().Unix(), r.Checks
+	return info.ModTime().Unix(), r.Checks, r.Revision
 }
 
 // Never serialize Config or database directly to a web client.
@@ -131,9 +133,9 @@ func (a *App) snapshot(csrf string) map[string]any {
 	for k := range d.Previous {
 		undo[k] = true
 	}
-	checked, checks := a.report()
+	checked, checks, revision := a.reportWithRevision()
 	return map[string]any{
-		"measurement": a.measurements.view(a.now()), "role": a.cfg.Role, "title": a.cfg.Title, "peers": peers, "catalog": catalog, "sites": a.cfg.Sites,
+		"observations": a.observationView(revision, checked > 0), "hasReport": a.cfg.Role == Site && a.cfg.Report != "", "measurement": a.measurements.view(a.now()), "role": a.cfg.Role, "title": a.cfg.Title, "peers": peers, "catalog": catalog, "sites": a.cfg.Sites,
 		"plans": d.Plans, "undo": undo, "events": d.Events, "version": d.Version, "grants": grants,
 		"bindings": links, "csrf": csrf, "now": a.now().Unix(), "reportAt": checked, "checks": checks,
 	}
@@ -370,6 +372,15 @@ type planInput struct {
 func (a *App) api(r *http.Request) (any, error) {
 	ok := map[string]bool{"ok": true}
 	switch r.URL.Path {
+	case "/api/observations":
+		var input struct {
+			Revision *uint64  `json:"revision"`
+			Disabled []string `json:"disabled"`
+		}
+		if parse(r, &input) != nil || input.Revision == nil {
+			return nil, errInvalid
+		}
+		return ok, a.selectChecks(*input.Revision, input.Disabled)
 	case "/api/measurement", "/api/stop-measurement":
 		if a.cfg.Role != Hub {
 			return nil, errScope

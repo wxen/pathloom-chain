@@ -156,7 +156,7 @@ function render(){
     ["grants",isSite()?"服务器绑定":"设备授权",isSite()?"plug":"key"],
     [isSite()?"verify":"catalog",isSite()?"链路验证":"服务目录",isSite()?"test":"layers"],
     ...(!isSite()?[["device","终端验证","test"]]:[]),
-    ...(isSite()&&state.reportAt?[["report","本机检查","shield"]]:[]),
+    ...(isSite()&&state.hasReport?[["report","本机检查","shield"]]:[]),
     ["history","操作记录","history"]
   ];
   if(!tabs.some(t=>t[0]===page))page="routes";
@@ -552,11 +552,42 @@ function historyView(){
    <div class="list">${state.events.map(e=>`<div class="list-row"><div class="node-icon">${icon(e.action==="service.read"?"globe":e.action.startsWith("policy.")?"route":"key")}</div><div class="main">
    <h3>${html(eventLabels[e.action]||"管理操作")}</h3><p>${html(slotName(targetOf(e.scope)))}</p></div><time>${time(e.at)}</time></div>`).join("")||empty("history","尚无操作","保存策略、绑定设备或读取服务后，记录会显示在这里。")}</div></section>`;
 }
+function checkOptions(){
+  const cfg=state.observations;
+  if(!cfg?.ready)return;
+  const disabled=new Set(cfg.settings.disabled);
+  dialog("选择本机核查项",`<p>只对这台控制器的可选观察生效。关闭不会放行网络请求，也不会关闭相关应用。未列出的基础检查始终保留。</p>
+    <fieldset><legend>可选观察</legend><div class="check-list">${cfg.options.map(o=>`<label class="check"><input type="checkbox" name="watch" value="${html(o.id)}" ${disabled.has(o.id)?"":"checked"}>${html(o.label)}</label>`).join("")}</div></fieldset>
+    <div class="row">${button("watch-all","全部开启","","link")}${button("watch-none","只保留基础项","","flat")}</div>`,
+    "保存检查范围",async()=>{
+      const ids=all("input[name=watch]").filter(n=>!n.checked).map(n=>n.value);
+      if(ids.length===disabled.size && ids.every(id=>disabled.has(id)))return;
+      await api("observations",{revision:cfg.settings.revision,disabled:ids});
+      await refresh();toast("已保存检查范围，等待本机更新结果");
+    });
+  $("watch-all").onclick=()=>all("input[name=watch]").forEach(n=>n.checked=true);
+  $("watch-none").onclick=()=>all("input[name=watch]").forEach(n=>n.checked=false);
+}
 function reportView(){
+  const cfg=state.observations;
+  if(cfg?.ready){
+    $("actions").innerHTML=button("choose-checks","检查范围","layers");
+    $("choose-checks").onclick=checkOptions;
+  }
+  if(!state.reportAt){
+    $("view").innerHTML=`<section class="card">${empty("shield","还没有可靠的本机报告","请核对报告来源、生成时间与文件权限。未收到报告不能视为通过。")}</section>`;return;
+  }
+  let notice="";
+  if(cfg&&!cfg.ready)notice='<p class="note warning">无法确认观察范围，请核对本地设置文件。暂不允许修改。</p>';
+  else if(cfg&&!cfg.applied)notice='<p class="note warning">已保存新范围，下面仍是上次结果。等待本机核查完成后请刷新。</p>';
+  else if(cfg?.settings.disabled.length){
+    const names=cfg.options.filter(q=>cfg.settings.disabled.includes(q.id)).map(q=>q.label);
+    notice=`<p class="note">已关闭 ${names.length} 项观察，包括${html(names.join("、"))}。这些项目不计入结果。</p>`;
+  }
   const list=state.checks||[],groups={review:"待复核",unknown:"未确认",pass:"符合预期"};
   const counts=k=>list.filter(q=>q.status===k).length;
   $("view").innerHTML=`<div class="kpis">${kpi("符合预期",counts("pass"),"只代表指定检查条件")}${kpi("待复核",counts("review"),"可能包含正常使用")}${kpi("未确认",counts("unknown"),"需要其他观察手段")}</div>
-   <section class="card"><div class="card-head"><div><h2>本机核查结果</h2><p>更新于 ${time(state.reportAt)} · 仅本机保存</p></div>
+   ${notice}<section class="card"><div class="card-head"><div><h2>本机核查结果</h2><p>更新于 ${time(state.reportAt)} · 仅本机保存</p></div>
    <div class="filters">${Object.entries({all:"全部",...groups}).map(([k,label])=>`<button data-filter="${k}" class="${k===showFilter?"active":""}">${label}</button>`).join("")}</div></div>
    ${now()-state.reportAt>900?'<p class="note warning">本次观察已超过 15 分钟，请重新核查。</p>':""}
    <div class="list">${Object.keys(groups).flatMap(k=>list.filter(q=>q.status===k&&(showFilter==="all"||showFilter===k))).map(q=>`<div class="list-row">

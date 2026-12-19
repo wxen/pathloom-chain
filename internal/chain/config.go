@@ -32,18 +32,19 @@ const (
 var idPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
 type Config struct {
-	Role       string      `json:"role"`
-	Title      string      `json:"title"`
-	Listen     string      `json:"listen"`
-	Hosts      []string    `json:"hosts"`
-	AllowedLAN []string    `json:"allowedLAN,omitempty"`
-	ACME       bool        `json:"acme,omitempty"`
-	RequireOTP bool        `json:"requireOTP"`
-	Sites      []Switch    `json:"sites"`
-	Peers      []Peer      `json:"peers,omitempty"`
-	Origins    []Origin    `json:"origins"`
-	Start      policy.Plan `json:"initialPlan"`
-	Report     string      `json:"report,omitempty"`
+	OptionalChecks []choice    `json:"optionalChecks,omitempty"`
+	Role           string      `json:"role"`
+	Title          string      `json:"title"`
+	Listen         string      `json:"listen"`
+	Hosts          []string    `json:"hosts"`
+	AllowedLAN     []string    `json:"allowedLAN,omitempty"`
+	ACME           bool        `json:"acme,omitempty"`
+	RequireOTP     bool        `json:"requireOTP"`
+	Sites          []Switch    `json:"sites"`
+	Peers          []Peer      `json:"peers,omitempty"`
+	Origins        []Origin    `json:"origins"`
+	Start          policy.Plan `json:"initialPlan"`
+	Report         string      `json:"report,omitempty"`
 }
 type Switch struct {
 	ID      string   `json:"id"`
@@ -168,6 +169,9 @@ func validOriginURL(s string) bool {
 	return regexp.MustCompile(`^/[a-zA-Z0-9_./-]*$`).MatchString(u.Path)
 }
 func (c *Config) validate() error {
+	if !c.validOptions() {
+		return errors.New("invalid optional checks or report directory")
+	}
 	if c.Role != Site && c.Role != Hub {
 		return errors.New("role must be site or hub")
 	}

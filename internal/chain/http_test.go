@@ -184,13 +184,13 @@ func TestReportsAndAuditBounded(t *testing.T) {
 	if e := os.WriteFile(c.Report, ok, 0600); e != nil {
 		t.Fatal(e)
 	}
-	if ts, checks := a.report(); ts == 0 || len(checks) != 1 {
+	if ts, checks, _ := a.reportWithRevision(); ts == 0 || len(checks) != 1 {
 		t.Fatal("report missing")
 	}
 	if e := os.Chmod(c.Report, 0644); e != nil {
 		t.Fatal(e)
 	}
-	if _, checks := a.report(); checks != nil {
+	if _, checks, _ := a.reportWithRevision(); checks != nil {
 		t.Error("accepted world-readable report")
 	}
 	if e := os.Chmod(c.Report, 0600); e != nil {
@@ -200,7 +200,7 @@ func TestReportsAndAuditBounded(t *testing.T) {
 		if e := os.WriteFile(c.Report, []byte(bad), 0600); e != nil {
 			t.Fatal(e)
 		}
-		if _, checks := a.report(); checks != nil {
+		if _, checks, _ := a.reportWithRevision(); checks != nil {
 			t.Error("accepted invalid report")
 		}
 	}
