@@ -1,0 +1,49 @@
+[Unit]
+Description=Pathloom Chain service hub
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pathloom
+Group=pathloom
+StateDirectory=pathloom
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/pathloom
+ExecStartPre=/usr/local/libexec/pathloom validate -config /etc/pathloom/hub.json
+ExecStart=/usr/local/libexec/pathloom serve -config /etc/pathloom/hub.json -state /var/lib/pathloom
+Restart=on-failure
+RestartSec=8s
+TimeoutStopSec=25s
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectControlGroups=true
+PrivateDevices=true
+PrivateTmp=true
+RemoveIPC=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+TasksMax=128
+LimitCORE=0
+LimitNOFILE=4096
+MemoryMax=512M
+Environment=GOMEMLIMIT=360MiB
+
+[Install]
+WantedBy=multi-user.target

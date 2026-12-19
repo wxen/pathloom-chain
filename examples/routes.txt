@@ -1,0 +1,4 @@
+# This example matches site.json. The server ID is a pre-registered destination.
+DOMAIN,local.example.test,DIRECT
+DOMAIN-SUFFIX,blocked.example.test,REJECT
+MATCH,primary

@@ -1,0 +1,48 @@
+{
+  "role": "site",
+  "title": "本机演示",
+  "listen": "127.0.0.1:19443",
+  "hosts": [
+    "127.0.0.1"
+  ],
+  "requireOTP": false,
+  "sites": [
+    {
+      "id": "studio",
+      "label": "开发工作室",
+      "model": "TL-SG108E",
+      "labels": [
+        "上联",
+        "只读",
+        "开发机",
+        "测试机",
+        "只读",
+        "只读",
+        "只读",
+        "只读"
+      ],
+      "enabled": [
+        3,
+        4
+      ]
+    }
+  ],
+  "origins": [
+    {
+      "domain": "local.example.test",
+      "label": "本机状态",
+      "group": "direct",
+      "url": "builtin:status"
+    }
+  ],
+  "initialPlan": {
+    "rules": [
+      {
+        "kind": "DOMAIN",
+        "value": "local.example.test",
+        "action": "direct"
+      }
+    ],
+    "default": "deny"
+  }
+}

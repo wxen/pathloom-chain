@@ -1,0 +1,59 @@
+{
+  "role": "site",
+  "title": "示例工作室",
+  "listen": "0.0.0.0:9443",
+  "hosts": [
+    "controller.local",
+    "192.168.50.20"
+  ],
+  "acme": false,
+  "requireOTP": false,
+  "sites": [
+    {
+      "id": "studio",
+      "label": "工作室",
+      "model": "TL-SG108E",
+      "labels": [
+        "上联",
+        "保留",
+        "保留",
+        "开发机",
+        "未授权",
+        "未授权",
+        "未授权",
+        "保留"
+      ],
+      "enabled": [
+        4
+      ]
+    }
+  ],
+  "origins": [
+    {
+      "domain": "local.example.test",
+      "group": "direct",
+      "label": "本机状态",
+      "url": "builtin:status"
+    }
+  ],
+  "initialPlan": {
+    "rules": [
+      {
+        "kind": "DOMAIN",
+        "value": "local.example.test",
+        "action": "direct"
+      }
+    ],
+    "default": "primary"
+  },
+  "allowedLAN": [
+    "192.168.50.0/24"
+  ],
+  "peers": [
+    {
+      "id": "primary",
+      "label": "主服务器",
+      "baseURL": "https://hub.example.org"
+    }
+  ]
+}

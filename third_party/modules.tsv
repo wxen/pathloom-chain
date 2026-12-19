@@ -1,0 +1,7 @@
+module	version	license	directory	go_sum
+github.com/boombuler/barcode	v1.0.1-0.20190219062509-6c824513bacc	MIT	boombuler-barcode	h1:biVzkmvwrH8WK8raXaxBx6fRVTlJILwEwQGL1I/ByEI=
+github.com/pquerna/otp	v1.5.0	Apache-2.0	pquerna-otp	h1:NMMR+WrmaqXU4EzdGJEE1aUUI0AMRzsp96fFFWNPwxs=
+golang.org/x/crypto	v0.62.0	BSD-3-Clause	go	h1:fnfBGeDTM7ALeYoo88VbAksoKfWscObCOiUvImAbwZo=
+golang.org/x/net	v0.65.0	BSD-3-Clause	go	h1:NiZK95UyWpPSIeZVsl5H2z+a8qIkbdgqW0FklA2Bpmw=
+golang.org/x/sys	v0.51.0	BSD-3-Clause	go	h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=
+golang.org/x/text	v0.45.0	BSD-3-Clause	go	h1:cld7bVBlRl50y3P0xk8sJHwwJGrV9w1Nl2dBJV9SHvs=

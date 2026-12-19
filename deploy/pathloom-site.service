@@ -1,0 +1,27 @@
+[Unit]
+Description=Pathloom Chain site controller
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/pathloom
+ExecStartPre=%h/.local/bin/pathloom validate -config %h/.config/pathloom/site.json
+ExecStart=%h/.local/bin/pathloom serve -config %h/.config/pathloom/site.json -state %h/.local/share/pathloom/site
+UMask=0077
+Restart=on-failure
+RestartSec=15s
+TimeoutStopSec=25s
+NoNewPrivileges=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+LimitCORE=0
+LimitNOFILE=2048
+TasksMax=96
+Environment=GOMEMLIMIT=320MiB
+
+[Install]
+WantedBy=default.target

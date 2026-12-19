@@ -1,0 +1,8 @@
+# Keep upstream legal text and the checksum inputs byte-for-byte on checkout.
+*/LICENSE -text
+go/PATENTS -text
+go/NOTICES -text
+# Upstream otp v1.5.0 includes a trailing space on line 4 of NOTICE.
+pquerna-otp/NOTICE -text whitespace=-blank-at-eol
+modules.tsv -text
+SHA256SUMS text eol=lf

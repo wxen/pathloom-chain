@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f6f7fa">
+<title>Pathloom · 控制台</title>
+<link rel="icon" href="/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/panel.css">
+<script src="/panel.js" defer></script>
+</head>
+<body>
+<div class="waiting" id="loading"><img src="/mark.svg" alt="" width="44" height="44"><strong>Pathloom</strong><p>正在连接控制台…</p></div>
+<noscript>此控制台需要 JavaScript。请确认已信任该站点的证书后再登录。</noscript>
+<main id="signin" hidden>
+ <form id="login" class="entry-panel">
+  <div class="wordmark"><img src="/mark.svg" width="38" height="38" alt="">Pathloom</div>
+  <div class="login-visual" aria-hidden="true">
+   <svg viewBox="0 0 350 120" fill="none">
+    <g stroke="currentColor" stroke-width="1.5"><path d="M5 24h55c48 0 40 36 90 36h50c50 0 42-36 90-36h55M5 96h55c48 0 40-36 90-36h50c50 0 42 36 90 36h55M5 60h340"/></g>
+    <path d="M5 96h55c48 0 40-36 90-36h50c50 0 42-36 90-36h55" stroke="#1769ed" stroke-width="2.5"/>
+    <g fill="white" stroke="currentColor" stroke-width="1.5"><circle cx="55" cy="24" r="6"/><circle cx="55" cy="60" r="6"/><circle cx="295" cy="96" r="6"/><circle cx="295" cy="60" r="6"/></g>
+    <g stroke="#1769ed" stroke-width="2.5" fill="#fff"><circle cx="55" cy="96" r="6"/><circle cx="295" cy="24" r="6"/></g>
+    <rect x="145" y="30" width="60" height="60" rx="17" fill="#fff" stroke="#ccd9ee"/>
+    <g stroke="#1769ed" stroke-width="2.5" stroke-linejoin="round"><rect x="163" y="56" width="24" height="18" rx="5"/><path d="M168 56v-5a7 7 0 0114 0v5M175 63v4" stroke-linecap="round"/></g>
+   </svg>
+  </div>
+  <h1 id="login-title">登录控制台</h1>
+  <p class="quiet" id="login-hint"></p>
+  <label>管理密钥<input type="password" id="login-key" maxlength="256" required autocomplete="current-password" placeholder="输入部署时生成的密钥"></label>
+  <label id="login-factor">动态验证码<input type="text" inputmode="numeric" autocomplete="one-time-code" id="login-otp" maxlength="6" pattern="[0-9]{6}" placeholder="验证器中的 6 位数字"></label>
+  <p id="login-error" role="alert"></p>
+  <button class="primary wide" type="submit">登录</button>
+ </form>
+</main>
+<div id="workspace" hidden>
+ <aside>
+  <div class="brand"><div class="wordmark"><img src="/mark.svg" alt="" width="33" height="33">Pathloom</div><span id="role"></span></div>
+  <nav aria-label="主要功能" id="navigation"></nav>
+  <div class="bottom"><div class="scope-card"><span class="caption">当前控制台</span><strong id="instance"></strong><small id="access-scope"></small></div><button id="logout" class="flat"></button></div>
+ </aside>
+ <main id="content" tabindex="-1">
+  <header><div><div id="overline" class="caption"></div><h1 id="title"></h1></div><div class="header-actions"><button id="refresh" class="square" title="刷新状态" aria-label="刷新状态"></button><div id="actions"></div></div></header>
+  <div id="view"></div>
+  <footer><p id="footer-hint"></p><span id="revision"></span></footer>
+ </main>
+</div>
+<dialog id="modal" aria-labelledby="dialog-title"><form id="dialog-form"><div class="dialog-title"><h2 id="dialog-title"></h2><button class="square" type="button" id="dismiss" aria-label="关闭"></button></div><div id="dialog-body"></div><p id="dialog-error" role="alert"></p><div id="dialog-actions"></div></form></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

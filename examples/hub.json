@@ -1,0 +1,42 @@
+{
+  "role": "hub",
+  "title": "示例服务中心",
+  "listen": ":443",
+  "hosts": [
+    "hub.example.org"
+  ],
+  "acme": true,
+  "requireOTP": true,
+  "sites": [
+    {
+      "id": "studio",
+      "label": "工作室",
+      "model": "TL-SG108E",
+      "labels": [
+        "上联",
+        "保留",
+        "保留",
+        "开发机",
+        "未授权",
+        "未授权",
+        "未授权",
+        "保留"
+      ],
+      "enabled": [
+        4
+      ]
+    }
+  ],
+  "origins": [
+    {
+      "domain": "status.example.test",
+      "group": "direct",
+      "label": "服务器状态",
+      "url": "builtin:status"
+    }
+  ],
+  "initialPlan": {
+    "rules": [],
+    "default": "direct"
+  }
+}
