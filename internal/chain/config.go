@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -32,6 +33,7 @@ const (
 var idPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
 type Config struct {
+	Web            *WebAccess  `json:"web,omitempty"`
 	OptionalChecks []choice    `json:"optionalChecks,omitempty"`
 	Role           string      `json:"role"`
 	Title          string      `json:"title"`
@@ -46,12 +48,22 @@ type Config struct {
 	Start          policy.Plan `json:"initialPlan"`
 	Report         string      `json:"report,omitempty"`
 }
+
+// Port checks are dated operator observations. They are never authentication factors.
+type PortCheck struct {
+	Port   int    `json:"port"`
+	At     int64  `json:"at"`
+	Method string `json:"method"`
+	Mbps   int    `json:"mbps"`
+	Duplex string `json:"duplex"`
+}
 type Switch struct {
-	ID      string   `json:"id"`
-	Label   string   `json:"label"`
-	Model   string   `json:"model"`
-	Labels  []string `json:"labels"`
-	Enabled []int    `json:"enabled"`
+	Checks  []PortCheck `json:"checks,omitempty"`
+	ID      string      `json:"id"`
+	Label   string      `json:"label"`
+	Model   string      `json:"model"`
+	Labels  []string    `json:"labels"`
+	Enabled []int       `json:"enabled"`
 }
 type Peer struct {
 	ID      string `json:"id"`
@@ -117,6 +129,9 @@ func (c *Config) service(group, domain string) (Origin, bool) {
 	return Origin{}, false
 }
 func (c *Config) hasDomain(domain string) bool {
+	if c.webName(domain) {
+		return true
+	}
 	for _, o := range c.Origins {
 		if o.Domain == domain {
 			return true
@@ -240,6 +255,15 @@ func (c *Config) validate() error {
 			}
 			seen[p] = true
 		}
+		for _, check := range s.Checks {
+			if !seen[check.Port] || check.At < 946684800 || check.At > time.Now().Unix() ||
+				(check.Method != "counters" && check.Method != "cable") ||
+				(check.Mbps != 10 && check.Mbps != 100 && check.Mbps != 1000) ||
+				(check.Duplex != "full" && check.Duplex != "half") || (check.Mbps == 1000 && check.Duplex != "full") {
+				return errors.New("invalid port observation or unauthorized port")
+			}
+			delete(seen, check.Port)
+		}
 	}
 	peers := map[string]bool{policy.Direct: true, policy.Deny: true, "reject": true}
 	for _, p := range c.Peers {
@@ -269,7 +293,7 @@ func (c *Config) validate() error {
 		return err
 	}
 	c.Start = safe
-	return nil
+	return c.validateWeb()
 }
 
 func uniqueKeys(d *json.Decoder, depth int) error {

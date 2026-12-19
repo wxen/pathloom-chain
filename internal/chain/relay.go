@@ -248,6 +248,9 @@ func (a *App) read(ctx context.Context, in readInput) (delivery, error) {
 		return delivery{}, errInvalid
 	}
 	in.Domain = name
+	if a.cfg.webName(name) {
+		return delivery{}, errCatalog
+	}
 	d := a.store.view()
 	m := d.Plans[in.Target.key()].Decide(name)
 	if m.Action == policy.Deny {
@@ -263,6 +266,9 @@ func (a *App) read(ctx context.Context, in readInput) (delivery, error) {
 		}
 		body, e = a.readOrigin(ctx, o)
 	} else {
+		if !a.networkLease(d).Ready {
+			return delivery{}, errHold
+		}
 		b, bound := d.Bindings[k]
 		p, ok := a.cfg.peer(m.Action)
 		if !bound || !ok || p.BaseURL != b.Address || b.Target != in.Target {
@@ -296,6 +302,9 @@ func (a *App) read(ctx context.Context, in readInput) (delivery, error) {
 			return errDenied
 		}
 		if m.Action != policy.Direct {
+			if !a.networkLease(current).Ready {
+				return errHold
+			}
 			b, ok := current.Bindings[k]
 			if !ok || b.Secret != d.Bindings[k].Secret {
 				return errCredential

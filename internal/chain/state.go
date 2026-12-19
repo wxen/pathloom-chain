@@ -115,6 +115,9 @@ type binding struct {
 func bindKey(t Target, id string) string { return t.key() + "/" + id }
 
 type database struct {
+	WebScope string                 `json:"webScope,omitempty"`
+	Workload string                 `json:"workload,omitempty"`
+	Clients  map[string]webClient   `json:"clients,omitempty"`
 	Schema   int                    `json:"schema"`
 	Role     string                 `json:"role"`
 	Version  uint64                 `json:"version"`
@@ -137,8 +140,21 @@ func catalogIdentity(c Config) string {
 	return hash(strings.Join(entries, "\n"))
 }
 
+func webIdentity(c Config) string {
+	if c.Web == nil {
+		return ""
+	}
+	copy := *c.Web
+	copy.Domains = slices.Clone(copy.Domains)
+	slices.Sort(copy.Domains)
+	raw, _ := json.Marshal(copy)
+	return hash(string(raw))
+}
+func (d *database) webAvailable(c Config) bool {
+	return c.Web != nil && d.WebScope != "" && d.WebScope == webIdentity(c)
+}
 func initial(c Config) *database {
-	d := &database{Schema: 1, Catalog: catalogIdentity(c), Role: c.Role, Version: 1, Plans: map[string]policy.Plan{}, Previous: map[string]policy.Plan{}, Grants: map[string]grant{}, Bindings: map[string]binding{}, Events: []record{}}
+	d := &database{Schema: 1, WebScope: webIdentity(c), Catalog: catalogIdentity(c), Role: c.Role, Version: 1, Plans: map[string]policy.Plan{}, Previous: map[string]policy.Plan{}, Grants: map[string]grant{}, Bindings: map[string]binding{}, Events: []record{}}
 	for _, k := range c.scopes() {
 		d.Plans[k] = c.Start
 	}
@@ -160,12 +176,51 @@ func (d *database) valid(c Config) error {
 	if d.Catalog != catalogIdentity(c) {
 		return errors.New("service definitions changed; restore matching configuration or re-provision grants in new state")
 	}
+	if d.WebScope != "" && !canonicalToken(d.WebScope, 32) {
+		return errors.New("invalid web scope")
+	}
+	if d.WebScope == "" && (len(d.Clients) > 0 || d.Workload != "") {
+		return errors.New("missing web scope")
+	}
+	if d.WebScope == "" && c.Web != nil {
+		// v0.2 credentials covered only fixed services. Never implicitly import
+		// deployed web credentials with missing scope metadata.
+		for _, g := range d.Grants {
+			for _, name := range g.Domains {
+				if c.webName(name) {
+					return errors.New("unbound web authorization")
+				}
+			}
+		}
+		d.WebScope = webIdentity(c)
+	}
+	if d.Workload != "" {
+		c, ok := d.Clients[d.Workload]
+		if !ok || d.Role != Site || c.Revoked != 0 {
+			return errors.New("invalid assigned client")
+		}
+	}
+	if len(d.Clients) > maxGrants {
+		return errors.New("too many client credentials")
+	}
+	for id, profile := range d.Clients {
+		if d.webAvailable(c) {
+			for _, name := range profile.Domains {
+				if !c.webName(name) {
+					return errCatalog
+				}
+			}
+		}
+		if id != profile.ID || !profile.validate(c) {
+			return errors.New("invalid client credential")
+		}
+	}
 	active := c.scopes()
 	for _, r := range d.Events {
 		if !slices.Contains(active, r.Scope) {
 			return errScope
 		}
-		if r.At <= 0 || r.Result != "ok" || !slices.Contains([]string{"policy.save", "policy.restore", "grant.issue", "grant.update", "grant.revoke", "grant.redeem", "device.pair", "device.refresh", "device.unpair", "service.read"}, r.Action) {
+		if r.At <= 0 || r.Result != "ok" || !slices.Contains([]string{"policy.save", "policy.restore", "grant.issue", "grant.update", "grant.revoke", "grant.redeem", "device.pair", "device.refresh", "device.unpair", "service.read", "client.assign", "client.detach", "client.save", "client.rotate", "client.revoke", "web.connect"}, r.Action) {
 			return errors.New("invalid audit fields")
 		}
 	}
@@ -196,7 +251,7 @@ func (d *database) valid(c Config) error {
 				return errors.New("invalid credential state")
 			}
 			for _, domain := range g.Domains {
-				if !c.hasDomain(domain) {
+				if !c.hasDomain(domain) && d.WebScope == webIdentity(c) {
 					return errCatalog
 				}
 			}
@@ -424,6 +479,13 @@ func (a *App) issue(r grantRequest) (grantInfo, string, error) {
 	out := grantInfo{}
 	code := ""
 	e := a.store.commit(r.Version, func(d *database) error {
+		if !d.webAvailable(a.cfg) {
+			for _, domain := range domains {
+				if a.cfg.webName(domain) {
+					return errHold
+				}
+			}
+		}
 		action := "grant.issue"
 		if r.ID != "" {
 			g, ok := d.Grants[r.ID]

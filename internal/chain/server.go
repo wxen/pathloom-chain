@@ -84,8 +84,8 @@ func redirectTo(host string) http.Handler {
 }
 func (a *App) Serve(ctx context.Context, dir string) error {
 	server := listener(a.cfg.Listen, a)
-	var plain, local *http.Server
-	var httpListener, siteListener net.Listener
+	var plain, local, worker *http.Server
+	var httpListener, siteListener, workerListener net.Listener
 	var err error
 	if a.cfg.ACME {
 		host := a.cfg.Hosts[0]
@@ -114,6 +114,16 @@ func (a *App) Serve(ctx context.Context, dir string) error {
 		server.TLSConfig = &tls.Config{Certificates: []tls.Certificate{key}}
 	}
 	server.TLSConfig.MinVersion = tls.VersionTLS13
+	if a.cfg.Web != nil {
+		// CONNECT uses HTTP/1.1 hijacking. Keep ACME validation protocols intact.
+		server.Protocols = new(http.Protocols)
+		server.Protocols.SetHTTP1(true)
+		if a.cfg.ACME {
+			server.TLSConfig.NextProtos = []string{"http/1.1", "acme-tls/1"}
+		} else {
+			server.TLSConfig.NextProtos = []string{"http/1.1"}
+		}
+	}
 	tcp, err := net.Listen("tcp", a.cfg.Listen)
 	if err != nil {
 		return err
@@ -139,12 +149,32 @@ func (a *App) Serve(ctx context.Context, dir string) error {
 			return err
 		}
 		local = listener("", http.HandlerFunc(a.localFetch))
+		if a.cfg.Web != nil && a.cfg.Web.WorkloadSocket {
+			path := filepath.Join(dir, "workload.sock")
+			if info, e := os.Lstat(path); e == nil {
+				if info.Mode()&os.ModeSocket == 0 {
+					return errors.New("refusing to replace non-socket")
+				}
+				if err = os.Remove(path); err != nil {
+					return err
+				}
+			}
+			workerListener, err = net.Listen("unix", path)
+			if err != nil {
+				return err
+			}
+			defer workerListener.Close()
+			if e := os.Chmod(path, 0600); e != nil {
+				return e
+			}
+			worker = listener("", http.HandlerFunc(a.workloadHandler))
+		}
 	}
 	// Stop accepting work on all listeners before the state lock is released.
 	var gate sync.RWMutex
 	work, stop := context.WithCancel(ctx)
 	defer stop()
-	for _, srv := range []*http.Server{server, plain, local} {
+	for _, srv := range []*http.Server{server, plain, local, worker} {
 		if srv == nil {
 			continue
 		}
@@ -161,7 +191,10 @@ func (a *App) Serve(ctx context.Context, dir string) error {
 		})
 	}
 	go a.expireTransientState(work)
-	failed := make(chan error, 3)
+	failed := make(chan error, 4)
+	if worker != nil {
+		go func() { failed <- worker.Serve(workerListener) }()
+	}
 	go func() { failed <- server.ServeTLS(tcp, "", "") }()
 	if plain != nil {
 		go func() { failed <- plain.Serve(httpListener) }()
@@ -177,7 +210,7 @@ func (a *App) Serve(ctx context.Context, dir string) error {
 	closing, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
 	var drains sync.WaitGroup
-	for _, s := range []*http.Server{server, plain, local} {
+	for _, s := range []*http.Server{server, plain, local, worker} {
 		if s != nil {
 			drains.Go(func() {
 				if e := s.Shutdown(closing); e != nil {

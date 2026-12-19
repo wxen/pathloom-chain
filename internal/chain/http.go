@@ -22,6 +22,8 @@ import (
 var assets embed.FS
 
 type App struct {
+	streams       streamStats
+	dialWeb       dialPublicFunc
 	observationMu sync.Mutex
 	measurements  measurementSlot
 	cfg           Config
@@ -135,7 +137,7 @@ func (a *App) snapshot(csrf string) map[string]any {
 	}
 	checked, checks, revision := a.reportWithRevision()
 	return map[string]any{
-		"observations": a.observationView(revision, checked > 0), "hasReport": a.cfg.Role == Site && a.cfg.Report != "", "measurement": a.measurements.view(a.now()), "role": a.cfg.Role, "title": a.cfg.Title, "peers": peers, "catalog": catalog, "sites": a.cfg.Sites,
+		"web": a.webView(d), "observations": a.observationView(revision, checked > 0), "hasReport": a.cfg.Role == Site && a.cfg.Report != "", "measurement": a.measurements.view(a.now()), "role": a.cfg.Role, "title": a.cfg.Title, "peers": peers, "catalog": catalog, "sites": a.cfg.Sites,
 		"plans": d.Plans, "undo": undo, "events": d.Events, "version": d.Version, "grants": grants,
 		"bindings": links, "csrf": csrf, "now": a.now().Unix(), "reportAt": checked, "checks": checks,
 	}
@@ -157,6 +159,8 @@ func reject(w http.ResponseWriter, e error) {
 		status = 403
 	case errors.Is(e, errConflict), errors.Is(e, errUnpaired):
 		status = 409
+	case errors.Is(e, errHold):
+		status = http.StatusServiceUnavailable
 	case errors.Is(e, errOffline):
 		status = 502
 	case errors.Is(e, errQuota):
@@ -198,6 +202,10 @@ var staticPaths = map[string]string{"/": "index.html", "/panel.css": "panel.css"
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	safeHeaders(h)
+	if r.Method == http.MethodConnect {
+		a.connect(w, r, false)
+		return
+	}
 	if r.TLS == nil || !a.cfg.allowsHost(r.Host) || !a.cfg.allowsIP(remoteIP(r)) || r.URL.RawQuery != "" || r.URL.ForceQuery || r.URL.RawPath != "" || r.URL.IsAbs() {
 		fail(w, 403, errDenied)
 		return
@@ -210,6 +218,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := r.URL.Path
+	if strings.HasPrefix(path, "/profiles/") {
+		a.subscription(w, r)
+		return
+	}
 	if strings.HasPrefix(path, "/measure") && a.cfg.Role != Hub {
 		fail(w, 404, errCatalog)
 		return
@@ -274,6 +286,11 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s, ok := a.authenticate(r)
 	if !ok {
 		fail(w, 401, errors.New("请重新登录后再操作"))
+		return
+	}
+	if path == "/api/live" && r.Method == "GET" {
+		d := a.store.view()
+		send(w, 200, map[string]any{"lease": a.networkLease(d), "version": d.Version, "now": a.now().Unix(), "activity": a.streams.view()})
 		return
 	}
 	if path == "/api/state" && r.Method == "GET" {
@@ -372,6 +389,25 @@ type planInput struct {
 func (a *App) api(r *http.Request) (any, error) {
 	ok := map[string]bool{"ok": true}
 	switch r.URL.Path {
+	case "/api/client/assign":
+		var selectInput struct {
+			Version uint64  `json:"version"`
+			ID      *string `json:"id"`
+		}
+		if parse(r, &selectInput) != nil || selectInput.ID == nil {
+			return nil, errInvalid
+		}
+		return ok, a.assignWorkload(selectInput.Version, *selectInput.ID)
+	case "/api/client/save", "/api/client/rotate", "/api/client/revoke":
+		var in clientChange
+		if parse(r, &in) != nil {
+			return nil, errInvalid
+		}
+		item, credential, e := a.manageClient(in, strings.TrimPrefix(r.URL.Path, "/api/client/"))
+		if e != nil {
+			return nil, e
+		}
+		return a.profileResponse(item, credential), nil
 	case "/api/observations":
 		var input struct {
 			Revision *uint64  `json:"revision"`
@@ -436,7 +472,11 @@ func (a *App) api(r *http.Request) (any, error) {
 		if b, ok := a.store.view().Bindings[bindKey(in.Target, match.Action)]; ok {
 			present = !b.Suspended && b.Grant.active(a.now().Unix()) && b.Grant.Used < b.Grant.Limit && slices.Contains(b.Grant.Domains, name)
 		}
-		return map[string]any{"match": match, "name": name, "registered": present}, nil
+		isWeb := a.cfg.webName(name)
+		if isWeb {
+			present = a.previewWeb(name, match.Action, in.Target, a.store.view())
+		}
+		return map[string]any{"match": match, "name": name, "registered": present, "web": isWeb}, nil
 	case "/api/issue":
 		var in grantRequest
 		if parse(r, &in) != nil {

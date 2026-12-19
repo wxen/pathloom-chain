@@ -14,7 +14,7 @@ finish() {
 }
 trap finish EXIT
 trap 'exit 1' INT TERM
-for config in examples/local.json examples/site.json examples/hub.json
+for config in examples/local.json examples/local-web.json examples/site.json examples/hub.json
 do
     bin/pathloom validate -config "$config"
 done

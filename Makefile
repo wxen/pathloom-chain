@@ -1,4 +1,5 @@
 GO ?= go
+PYTHON ?= python3
 .PHONY: build test smoke check clean linux
 
 build:
@@ -15,6 +16,7 @@ check: test
 
 smoke: build
 	./scripts/smoke.sh
+	$(PYTHON) -I -B scripts/web_smoke.py
 
 linux:
 	mkdir -p bin

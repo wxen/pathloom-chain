@@ -1,0 +1,85 @@
+{
+  "role": "site",
+  "title": "开发网络",
+  "listen": "127.0.0.1:19444",
+  "hosts": [
+    "127.0.0.1"
+  ],
+  "requireOTP": false,
+  "sites": [
+    {
+      "id": "studio",
+      "label": "一楼工作室",
+      "model": "TL-SG108E",
+      "labels": [
+        "上联",
+        "设计机",
+        "开发机",
+        "构建机",
+        "未启用",
+        "未启用",
+        "预留",
+        "存储"
+      ],
+      "enabled": [
+        3,
+        4
+      ],
+      "checks": [
+        {
+          "port": 3,
+          "method": "counters",
+          "at": 1767225600,
+          "mbps": 1000,
+          "duplex": "full"
+        }
+      ]
+    }
+  ],
+  "peers": [
+    {
+      "id": "team",
+      "label": "研发服务器",
+      "baseURL": "https://hub.example.test"
+    }
+  ],
+  "origins": [
+    {
+      "domain": "local.example.test",
+      "label": "本机状态",
+      "group": "direct",
+      "url": "builtin:status"
+    }
+  ],
+  "initialPlan": {
+    "rules": [
+      {
+        "kind": "DOMAIN",
+        "value": "local.example.test",
+        "action": "direct"
+      },
+      {
+        "kind": "DOMAIN",
+        "value": "docs.example.org",
+        "action": "direct"
+      },
+      {
+        "kind": "DOMAIN-SUFFIX",
+        "value": "example.net",
+        "action": "team"
+      }
+    ],
+    "default": "deny"
+  },
+  "web": {
+    "domains": [
+      "docs.example.org",
+      "build.example.net",
+      "design.example.net",
+      "status.example.net"
+    ],
+    "clients": true,
+    "endpoint": "https://127.0.0.1:19444",
+    "workloadSocket": true
+  }
+}

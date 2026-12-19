@@ -199,8 +199,11 @@ func (a *App) authenticate(r *http.Request) (session, bool) {
 	if r.Method != "GET" && !equal(s.CSRF, r.Header.Get("X-CSRF-Token")) {
 		return session{}, false
 	}
-	s.Seen = now
-	a.auth.sessions[k] = s
+	// A status-only poll must not keep an idle console unlocked.
+	if r.Method != "GET" || r.URL.Path != "/api/live" {
+		s.Seen = now
+		a.auth.sessions[k] = s
+	}
 	return s, true
 }
 func (a *App) signOut(w http.ResponseWriter, r *http.Request) {
