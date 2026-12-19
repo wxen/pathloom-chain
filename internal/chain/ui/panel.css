@@ -147,6 +147,9 @@ button.node{justify-content:flex-start;width:100%;min-height:72px;white-space:no
 .check-result.error{color:var(--red);background:#fff2f3}
 .note{background:#f2f6fd;color:#34496b;padding:12px 15px;border-radius:11px;font-size:13px;overflow-wrap:anywhere}
 .note.warning{background:#fff7e9;color:#7d5316}
+.scope-boundary{display:flex;gap:10px 16px;align-items:baseline;flex-wrap:wrap;background:#fff7e9;color:#6f4711;border:1px solid #f1d8a9;border-radius:14px;padding:13px 16px;margin:0 0 13px;font-size:13px;overflow-wrap:anywhere}
+.scope-boundary strong{color:#533206;white-space:nowrap}
+.scope-boundary span{flex:1 1 520px}
 footer{color:var(--quiet);font-size:12px;display:flex;gap:14px;align-items:baseline;justify-content:space-between;padding:18px 2px 0}
 footer span{white-space:nowrap}
 dialog{color:var(--ink);background:white;border:1px solid #e2e7ef;box-shadow:0 22px 80px #12213b28;border-radius:20px;max-height:88svh;width:min(460px,calc(100% - 32px));padding:23px 26px 25px;overscroll-behavior:contain}

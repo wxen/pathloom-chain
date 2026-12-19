@@ -514,6 +514,12 @@ function setupPorts() {
   if($("batch"))$("batch").onclick=batch;
 }
 
+function scopeBoundary(){
+  return isSite()
+    ? `<section class="scope-boundary" role="note"><strong>当前是主机内过渡边界</strong><span>整机公网 IPv4 由 Ubuntu 的加密网关接管；下面的规则只影响通过 Chain 入口交付的专用浏览器与命令行。修改这里不会改变 Claude Desktop、系统更新或其他普通程序的出口。真正位于 PC 外的交换机级网关尚未部署。</span></section>`
+    : `<section class="scope-boundary" role="note"><strong>这里管理显式交付给 Chain 的应用流量</strong><span>普通主机经 IPsec 到达的整机转发由独立网关规则处理，不受下方域名规则或 ISP 固定出口控制。上行连接失败时保留原选择，不回退到直连或其他 ISP。外部网关接入组尚未交付。</span></section>`;
+}
+
 
 // URL paths and query strings may contain secrets. Only send the hostname.
 function ruleHost(value) {
@@ -534,7 +540,7 @@ function ruleHost(value) {
 function routesView() {
   $("actions").innerHTML=button("save-plan","保存策略","check","primary");
   $("save-plan").onclick=()=>savePlan([selected]);
-  $("view").innerHTML=ports()+webStrip()+`
+  $("view").innerHTML=scopeBoundary()+ports()+webStrip()+`
   <section class="card editor">
    <div class="card-head">
     <div><h2>路径编辑器</h2><p>从上到下匹配，第一条命中后停止。</p></div>
