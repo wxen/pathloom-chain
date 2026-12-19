@@ -19,3 +19,10 @@
 .DS_Store
 node_modules/
 __pycache__/
+admin.txt
+authenticator.png
+auth.json
+state.json
+*.der
+*.local.conf
+*.local.yaml
