@@ -1,0 +1,43 @@
+{
+  "name": "@pathloom/request-proxy",
+  "version": "0.1.0",
+  "description": "Per-service HTTPS proxy routing for model APIs and remote MCP clients.",
+  "type": "module",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "node": ">=22.14.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "import": "./index.mjs"
+    }
+  },
+  "main": "./index.mjs",
+  "types": "./index.d.mts",
+  "files": [
+    "index.mjs",
+    "index.d.mts",
+    "service.schema.json",
+    "DESIGN.md",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE",
+    "examples/"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "typecheck": "tsc --noEmit --target ES2023 --module NodeNext --strict --skipLibCheck false test/usage.mts",
+    "check": "npm run test && npm run typecheck"
+  },
+  "dependencies": {
+    "undici": "7.30.5",
+    "eventsource-parser": "4.1.3"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  }
+}

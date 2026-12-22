@@ -33,22 +33,23 @@ const (
 var idPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
 type Config struct {
-	Upstreams      []Upstream  `json:"upstreams,omitempty"`
-	GatewayReport  string      `json:"gatewayReport,omitempty"`
-	Web            *WebAccess  `json:"web,omitempty"`
-	OptionalChecks []choice    `json:"optionalChecks,omitempty"`
-	Role           string      `json:"role"`
-	Title          string      `json:"title"`
-	Listen         string      `json:"listen"`
-	Hosts          []string    `json:"hosts"`
-	AllowedLAN     []string    `json:"allowedLAN,omitempty"`
-	ACME           bool        `json:"acme,omitempty"`
-	RequireOTP     bool        `json:"requireOTP"`
-	Sites          []Switch    `json:"sites"`
-	Peers          []Peer      `json:"peers,omitempty"`
-	Origins        []Origin    `json:"origins"`
-	Start          policy.Plan `json:"initialPlan"`
-	Report         string      `json:"report,omitempty"`
+	Nodes          *NodeOptions `json:"nodes,omitempty"`
+	Upstreams      []Upstream   `json:"upstreams,omitempty"`
+	GatewayReport  string       `json:"gatewayReport,omitempty"`
+	Web            *WebAccess   `json:"web,omitempty"`
+	OptionalChecks []choice     `json:"optionalChecks,omitempty"`
+	Role           string       `json:"role"`
+	Title          string       `json:"title"`
+	Listen         string       `json:"listen"`
+	Hosts          []string     `json:"hosts"`
+	AllowedLAN     []string     `json:"allowedLAN,omitempty"`
+	ACME           bool         `json:"acme,omitempty"`
+	RequireOTP     bool         `json:"requireOTP"`
+	Sites          []Switch     `json:"sites"`
+	Peers          []Peer       `json:"peers,omitempty"`
+	Origins        []Origin     `json:"origins"`
+	Start          policy.Plan  `json:"initialPlan"`
+	Report         string       `json:"report,omitempty"`
 }
 
 // Port checks are dated operator observations. They are never authentication factors.
@@ -189,6 +190,11 @@ func validOriginURL(s string) bool {
 	return regexp.MustCompile(`^/[a-zA-Z0-9_./-]*$`).MatchString(u.Path)
 }
 func (c *Config) validate() error {
+	if c.Nodes != nil && (c.Role != Hub || c.Web == nil || !c.Web.Clients || !c.RequireOTP ||
+		!strictPath(c.Nodes.KeyFile) || c.Nodes.DevicePort < 1024 || c.Nodes.DevicePort > 65535 ||
+		len(c.Hosts) != 1 || !validPeerURL(c.Web.Endpoint)) {
+		return errors.New("node access needs a single-host, OTP-protected web hub, a key file and a separate device port")
+	}
 	if !c.validOptions() {
 		return errors.New("invalid optional checks or report directory")
 	}

@@ -5,3 +5,4 @@ golang.org/x/crypto	v0.62.0	BSD-3-Clause	go	h1:fnfBGeDTM7ALeYoo88VbAksoKfWscObCO
 golang.org/x/net	v0.65.0	BSD-3-Clause	go	h1:NiZK95UyWpPSIeZVsl5H2z+a8qIkbdgqW0FklA2Bpmw=
 golang.org/x/sys	v0.51.0	BSD-3-Clause	go	h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=
 golang.org/x/text	v0.45.0	BSD-3-Clause	go	h1:cld7bVBlRl50y3P0xk8sJHwwJGrV9w1Nl2dBJV9SHvs=
+golang.org/x/time	v0.15.0	BSD-3-Clause	go	h1:bbrp8t3bGUeFOx08pvsMYRTCVSMk89u4tKbNOZbp88U=

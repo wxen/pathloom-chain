@@ -191,7 +191,19 @@ func (a *App) Serve(ctx context.Context, dir string) error {
 		})
 	}
 	go a.expireTransientState(work)
-	failed := make(chan error, 4)
+	failed := make(chan error, 5)
+	if a.nodes != nil {
+		deviceAddr, _, _ := net.SplitHostPort(a.cfg.Listen)
+		devices, listenErr := net.Listen("tcp", net.JoinHostPort(deviceAddr, fmt.Sprint(a.nodes.port)))
+		if listenErr != nil {
+			return listenErr
+		}
+		defer devices.Close()
+		front := server.TLSConfig.Clone()
+		front.NextProtos = nil
+		go func() { failed <- a.serveDevices(work, devices, front) }()
+		go a.nodes.maintain(work)
+	}
 	if worker != nil {
 		go func() { failed <- worker.Serve(workerListener) }()
 	}

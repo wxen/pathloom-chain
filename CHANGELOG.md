@@ -1,4 +1,14 @@
-# 版本记录
+# Changelog · 版本记录
+
+## 0.5.0 · 2026-12-22
+
+- Add the opt-in [node manager](docs/nodes.md) for OTP-protected web hubs, with English and Simplified Chinese controls. Enabling `nodes` moves the classic hub page to `/classic`. Without that option the previous home page remains in place.
+- Keep device and API / MCP credentials separate from classic port-based grants. Add editable policies, graph and text views, rule-file import, CIDR matching, draft preview and one previous rule set.
+- Register assigned upstreams in the console, check a selected route and keep its selection when it fails. Distinguish verified TLS from source-IP authorization. Only certain device UDP paths are supported.
+- Add device TLS access, per-service HTTPS CONNECT, per-credential quotas, upload and download rates, concurrent connection limits, expiry, rotation and revocation. Deliver files, one-time links and recurring subscriptions. The optional [Request Proxy SDK](sdk/request-proxy/README.md) handles per-service HTTPS requests, JSON, SSE and MCP.
+- Encrypt the separate node store under an external key. Preserve the key, exact endpoint, device port and matching state during upgrades. Existing classic device and application credentials keep their original scopes.
+
+中文升级提示见[节点手册](docs/nodes.zh-CN.md)。新节点独立执行凭据策略。请单独审核目标范围和默认出口，保护外置密钥、订阅链接及下载文件。已有服务无需重复执行初始化。
 
 ## 0.4.1 · 2026-12-19
 

@@ -1,0 +1,247 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const https = require("node:https");
+const path = require("node:path");
+const {chromium}=require("playwright");
+const port=Number(process.argv[2]);
+const origin=`https://127.0.0.1:${port}`;
+const stats={posts:0,policies:0,devices:0,api:0,exports:0,singleUse:false,recurring:false,logout:false,external:0,errors:0};
+
+function retrieve(url,ca){
+  if(!url.startsWith(origin+"/subscriptions/"))throw new Error("Unexpected delivery origin");
+  const address=new URL(url);
+  assert.equal(address.origin,origin);
+  return new Promise((resolve,reject)=>{
+    const request=https.get(address,{ca,agent:false,minVersion:"TLSv1.3",timeout:4000},response=>{
+      let text="";
+      response.setEncoding("utf8");
+      response.on("data",block=>{text+=block;});
+      response.on("end",()=>resolve({status:response.statusCode,content:text}));
+      response.on("error",reject);
+    });
+    request.on("error",reject);
+    request.on("timeout",()=>request.destroy(new Error("Request timeout")));
+  });
+}
+
+let phase="setup";
+async function exercise(page,ca){
+  const find=selector=>page.locator(selector);
+  const byID=id=>find("#"+id);
+  const ready=()=>find("body:not([aria-busy])").waitFor({state:"attached"});
+  const click=async target=>{await target.click();await ready();};
+  const use=(action,id)=>click(find(`[data-action="${action}"]${id?`[data-id="${id}"]`:""}`).first());
+  const fill=(id,value)=>byID(id).fill(value);
+  const select=(id,value)=>byID(id).selectOption(value);
+  const submit=()=>click(byID("confirm"));
+  const close=()=>click(byID("dismiss"));
+  const text=id=>byID(id).innerText();
+  const capture=async()=>{
+    await use("reveal");
+    const value=await byID("secret").inputValue();
+    assert.ok(value.length>15);
+    await close();
+    assert.ok(!(await page.content()).includes(value));
+    return value;
+  };
+  const snapshot=()=>page.evaluate(async()=>{
+    const response=await fetch("/api/nodes",{credentials:"same-origin",cache:"no-store"});
+    if(!response.ok)return {code:response.status};
+    const result=await response.json();
+    if(/"password":|"username":|"digest":|"url":/.test(JSON.stringify(result)))throw new Error("Unexpected state field");
+    return {credentials:result.credentials,policies:result.policies,upstreams:result.upstreams,subscriptions:result.subscriptions};
+  });
+  phase="login";
+  await page.goto(origin+"/");
+  await byID("login-key").waitFor();
+  const payload=JSON.parse(fs.readFileSync(0,"utf8"));
+  await fill("login-key",payload.key);
+  await fill("login-otp",payload.otp);
+  await click(byID("login-submit"));
+  await byID("workspace").waitFor();
+  assert.equal(await text("title"),"Overview");
+  assert.equal((await snapshot()).credentials.length,0);
+  assert.equal(await byID("classic").getAttribute("href"),"/classic");
+  phase="inherited exit";
+  await use("to-upstreams");
+  assert.match(await text("view"),/Inherited/);
+  await use("toggle-upstream","sample");
+  await submit();
+  assert.equal((await snapshot()).upstreams[0].enabled,true);
+  phase="new exit";
+  await use("new-upstream");
+  await fill("upstream-id","fixture");
+  await fill("upstream-label","自建出口");
+  await select("provider","generic");
+  await fill("endpoint","https://relay.example.net:9443");
+  await fill("upstream-user","sample");
+  await fill("upstream-password",crypto.randomBytes(16).toString("hex"));
+  await byID("upstream-enabled").check();
+  await submit();
+  assert.equal((await snapshot()).upstreams.filter(item=>item.authenticated).length,1);
+  phase="policies";
+  await use("to-policies");
+  for(const [name,id] of [["Primary","direct"],["Archive","sample"],["备用出口","fixture"]]){
+    await use("new-policy");
+    await fill("policy-name",name);
+    await use("connect-exit",id);
+    if(id==="direct"){
+      await use("text");
+      await fill("script","rules:\n  - DOMAIN-SUFFIX,example.org,sample\n  - IP-CIDR,203.0.113.0/24,REJECT\n  - MATCH,DIRECT\n");
+      await use("graph");
+      await fill("test-host","https://docs.example.org/privacy?ignored=1");
+      await click(find("#test-route button"));
+      assert.match(await text("preview-result"),/Inherited/);
+      await fill("test-host","docs.example.net");
+      await click(find("#test-route button"));
+      assert.match(await text("preview-result"),/DNS/);
+    }
+    await use("save-policy");
+    stats.policies++;
+  }
+  const policies=(await snapshot()).policies;
+  assert.equal(policies.length,3);
+  phase="device credentials";
+  await use("to-credentials");
+  for(const policy of policies){
+    await use("new-credential");
+    await fill("client-name","设备 "+policy.name);
+    await select("client-policy",policy.id);
+    await submit();
+    await close();
+    stats.devices++;
+  }
+  phase="integration credential";
+  await use("new-credential");
+  await fill("client-name","API fixture");
+  await select("client-kind","api");
+  await fill("quota","4");
+  await fill("rate-up","12.5");
+  await fill("rate-down","32");
+  await fill("concurrency","2");
+  await submit();
+  const account=(await snapshot()).credentials.find(item=>item.kind==="api");
+  assert.equal(account.rateUp,12800);
+  assert.equal(account.quota,4194304);
+  assert.equal(account.concurrency,2);
+  stats.api++;
+  await use("proxy",account.id);
+  await submit();
+  const proxyURL=new URL(await capture());
+  assert.ok(proxyURL.origin===origin&&proxyURL.username===account.id&&proxyURL.password.length>20);
+  phase="rotation";
+  await use("rotate",account.id);
+  await submit();
+  await use("proxy",account.id);
+  await submit();
+  const rotated=new URL(await capture());
+  assert.ok(rotated.password!==proxyURL.password);
+  phase="batch exports";
+  await use("to-subscriptions");
+  for(const format of ["mihomo","shadowrocket","nodes"]){
+    await use("export");
+    await select("format",format);
+    const items=await find("#modal input[name=items]").all();
+    assert.equal(items.length,3);
+    for(const item of items)await item.check();
+    await submit();
+    const data=await capture();
+    if(format==="mihomo")assert.ok(data.includes("mode: rule")&&(data.match(/type: trojan/g)||[]).length===3);
+    if(format==="shadowrocket")assert.ok(data.includes("[Proxy]")&&(data.match(/ = trojan,/g)||[]).length===3);
+    if(format==="nodes")assert.ok((Buffer.from(data,"base64").toString("utf8").match(/trojan:\/\//g)||[]).length===3);
+    stats.exports++;
+  }
+  phase="one-time and recurring links";
+  for(const once of [true,false]){
+    await use("new-subscription");
+    await fill("subscription-name",once?"One":"Live");
+    if(!once)await byID("once").uncheck();
+    await find("#modal input[name=items]").first().check();
+    await submit();
+    const address=await capture();
+    const first=await retrieve(address,ca);
+    const second=await retrieve(address,ca);
+    assert.ok(first.status===200&&first.content.includes("mode: rule"));
+    assert.equal(second.status,once?404:200);
+    if(once){
+      await use("refresh");
+      stats.singleUse=true;
+    }else{
+      await use("unsubscribe");
+      await submit();
+      assert.equal((await retrieve(address,ca)).status,404);
+      stats.recurring=true;
+    }
+    assert.equal((await snapshot()).subscriptions.length,0);
+  }
+  phase="edit shared policy";
+  await use("to-policies");
+  const policy=policies.find(entry=>entry.name==="Primary");
+  await use("edit-policy",policy.id);
+  await use("select-condition","-1");
+  await use("connect-exit","sample");
+  await use("save-policy");
+  await submit();
+  assert.equal((await snapshot()).policies.find(item=>item.id===policy.id).plan.default,"sample");
+  await use("edit-policy",policy.id);
+  await use("undo",policy.id);
+  await submit();
+  assert.equal((await snapshot()).policies.find(item=>item.id===policy.id).plan.default,"direct");
+  phase="pause and revoke";
+  await use("to-credentials");
+  await use("toggle-credential",account.id);
+  await submit();
+  assert.equal((await snapshot()).credentials.find(item=>item.id===account.id).enabled,false);
+  await use("revoke",account.id);
+  await submit();
+  assert.equal((await snapshot()).credentials.length,3);
+  phase="sign out";
+  await click(find("#workspace [data-action=language]"));
+  assert.equal(await text("title"),"访问凭据");
+  await click(byID("logout"));
+  assert.equal((await snapshot()).code,401);
+  stats.logout=true;
+  assert.equal(stats.external,0);
+  assert.equal(stats.errors,0);
+}
+
+async function main(){
+  if(!Number.isSafeInteger(port)||port<1024||port>65535||!path.basename(process.cwd()).startsWith("pathloom-nodes-"))throw new Error("Run the Python launcher");
+  const ca=fs.readFileSync("owner/local.pem");
+  const certificate=new crypto.X509Certificate(ca);
+  const spki=crypto.createHash("sha256").update(certificate.publicKey.export({format:"der",type:"spki"})).digest("base64");
+  const args=["--disable-background-networking","--disable-component-update","--disable-sync","--disable-domain-reliability","--disable-default-apps","--no-first-run","--no-proxy-server","--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1","--ignore-certificate-errors-spki-list="+spki];
+  const browser=await chromium.launch({channel:"chrome",headless:true,args});
+  try{
+    const page=await browser.newPage({serviceWorkers:"block",acceptDownloads:false});
+    page.setDefaultTimeout(5000);
+    page.on("pageerror",()=>{stats.errors++;});
+    page.on("console",message=>{if(message.type()==="error"&&!message.text().includes("Failed to load resource"))stats.errors++;});
+    const allowed=/^\/api\/(?:login|logout|nodes\/(?:parse|preview|upstream|toggle-upstream|credential|toggle-credential|policy|undo-policy|export|subscription|unsubscribe|revoke|rotate))$/;
+    await page.route("**/*",route=>{
+      const request=route.request();
+      const url=new URL(request.url());
+      const writable=request.method()==="POST"&&allowed.test(url.pathname);
+      const readable=request.method()==="GET"&&["/","/nodes.css","/nodes.js","/mark.svg","/api/info","/api/nodes"].includes(url.pathname);
+      if(url.origin!==origin||url.search||url.hash||url.username||url.password||(!writable&&!readable)){
+        stats.external++;
+        return route.abort();
+      }
+      if(writable)stats.posts++;
+      return route.continue();
+    });
+    await exercise(page,ca);
+  } finally {
+    await browser.close();
+  }
+  console.log(JSON.stringify(stats));
+}
+
+main().catch(error=>{
+  const line=error.stack?.match(/nodes_ui_live\.cjs:([0-9]+)/)?.[1]||"unknown";
+  console.error("Local test failed in "+phase+" at line "+line);
+  process.exitCode=1;
+});

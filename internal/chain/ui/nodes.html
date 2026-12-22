@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f6f7fa">
+<meta name="color-scheme" content="light">
+<title>Pathloom · Node manager</title>
+<link rel="icon" type="image/svg+xml" href="/mark.svg">
+<link rel="stylesheet" href="/nodes.css">
+<script defer src="/nodes.js"></script>
+</head>
+<body>
+<noscript>Enable JavaScript to manage this server. 请启用 JavaScript 管理服务器。</noscript>
+<div id="splash" class="center" role="status"><img src="/mark.svg" width="44" height="44" alt="Pathloom"><p id="message">Connecting to this server…</p><button type="button" id="retry" hidden>Retry</button></div>
+<main id="signin" class="center" hidden>
+  <section class="card access">
+    <div class="pair"><div class="brand"><img src="/mark.svg" width="36" height="36" alt="">Pathloom</div><button type="button" data-action="language" class="ghost" lang="zh-CN">中文</button></div>
+    <svg viewBox="0 0 360 100" class="network" fill="none" aria-hidden="true">
+      <g stroke="currentColor" stroke-width="1.6"><path d="M5 19h52q30 0 43 15t43 16h74q30 0 43-16t43-15h52M5 81h52q30 0 43-15t43-16h74q30 0 43 16t43 15h52M5 50h350"/>
+      <g fill="white"><circle cx="55" cy="19" r="5"/><circle cx="55" cy="50" r="5"/><circle cx="305" cy="50" r="5"/><circle cx="305" cy="81" r="5"/></g></g>
+      <g stroke="#1769ed" stroke-width="2.2"><path d="M5 81h52q30 0 43-15t43-16h74q30 0 43-16t43-15h52"/><circle fill="white" cx="55" cy="81" r="5"/><circle fill="white" cx="305" cy="19" r="5"/></g>
+      <rect x="151" y="21" width="58" height="58" rx="16" fill="white" stroke="#becde2"/>
+      <path d="M169 47h22v15h-22zm4 0v-4a7 7 0 0 1 14 0v4m-7 6v4" stroke="#1769ed" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.3"/>
+    </svg>
+    <h1 id="login-title">Server sign in</h1>
+    <p id="login-host" class="quiet balanced"></p>
+    <form id="login" class="stack">
+      <label><span id="key-label">Admin key</span><input id="login-key" type="password" required maxlength="256" autocomplete="current-password" spellcheck="false"></label>
+      <label id="login-factor"><span id="otp-label">Authenticator code</span><input id="login-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label>
+      <p id="login-error" class="error" role="alert"></p>
+      <button id="login-submit" class="primary" type="submit">Sign in</button>
+    </form>
+  </section>
+</main>
+<div id="workspace" hidden>
+  <aside>
+    <div class="brand"><img src="/mark.svg" alt="" width="34" height="34">Pathloom</div>
+    <nav id="navigation" aria-label="Server"></nav>
+    <div class="utility">
+      <a href="/classic" id="classic"></a>
+      <button type="button" class="ghost" data-action="language" lang="zh-CN">中文</button>
+      <button type="button" class="ghost" id="logout" data-action="logout"></button>
+    </div>
+  </aside>
+  <main id="content" tabindex="-1">
+    <header>
+      <div><p class="caption" id="overline"></p><h1 id="title"></h1></div>
+      <div class="tools" id="actions"></div>
+    </header>
+    <div class="notice caution pair" id="stale" role="alert" hidden><span id="conflict"></span><button type="button" data-action="refresh" id="reload"></button></div>
+    <section id="view" aria-labelledby="title"></section>
+    <footer class="pair"><span id="privacy"></span><span id="revision"></span></footer>
+  </main>
+</div>
+<dialog aria-labelledby="dialog-title" id="modal">
+  <form id="dialog-form" class="stack" autocomplete="off">
+    <div class="pair"><h2 id="dialog-title"></h2><button id="dismiss" data-action="dismiss" type="button" class="icon-button ghost" aria-label="Close"></button></div>
+    <div class="stack" id="dialog-body"></div>
+    <p role="alert" id="dialog-error" class="error"></p>
+    <div id="dialog-actions" class="tools"></div>
+  </form>
+</dialog>
+<p id="toast" role="status" aria-live="polite" hidden></p>
+</body>
+</html>

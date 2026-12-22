@@ -24,6 +24,7 @@ import (
 var assets embed.FS
 
 type App struct {
+	nodes         *nodeService
 	transfers     handoffSlot
 	uplinkStatus  linkStatus
 	dialUpstream  func(context.Context, Upstream, string) (net.Conn, error)
@@ -55,9 +56,23 @@ func Open(c Config, dir string) (*App, error) {
 		_ = s.lock.Close()
 		return nil, e
 	}
-	return &App{cfg: c, cred: auth, store: s, auth: access(), now: time.Now, client: outboundClient()}, nil
+	app := &App{cfg: c, cred: auth, store: s, auth: access(), now: time.Now, client: outboundClient()}
+	if c.Nodes != nil {
+		app.nodes, e = openNodes(c, dir)
+		if e != nil {
+			app.Close()
+			return nil, e
+		}
+	}
+	return app, nil
 }
-func (a *App) Close() { a.client.CloseIdleConnections(); _ = a.store.lock.Close() }
+func (a *App) Close() {
+	if a.nodes != nil {
+		a.nodes.stop()
+	}
+	a.client.CloseIdleConnections()
+	_ = a.store.lock.Close()
+}
 
 type Check struct {
 	ID      string `json:"id"`
@@ -210,6 +225,13 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	safeHeaders(h)
 	if r.Method == http.MethodConnect {
+		if a.nodes != nil {
+			id, pass, ok := proxyAuth(r)
+			if ok && strings.HasPrefix(id, nodePrefix) {
+				a.connectNode(w, r, id, pass)
+				return
+			}
+		}
 		a.connect(w, r, false)
 		return
 	}
@@ -225,6 +247,17 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := r.URL.Path
+	if a.nodes != nil {
+		if strings.HasPrefix(path, "/subscriptions/") {
+			a.serveNodeProfile(w, r)
+			return
+		}
+		if path == "/classic" {
+			path = "/"
+		} else if a.nodeAssets(w, r, path) {
+			return
+		}
+	}
 	if strings.HasPrefix(path, "/handoff/") {
 		a.redeemMobile(w, r)
 		return
@@ -308,6 +341,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		send(w, 200, a.snapshot(s.CSRF))
 		return
 	}
+	if a.nodes != nil && path == "/api/nodes" && r.Method == "GET" {
+		send(w, 200, a.nodes.snapshot(s.CSRF))
+		return
+	}
 	if r.Method != "POST" {
 		fail(w, 405, errInvalid)
 		return
@@ -319,6 +356,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !a.allow("write:"+peerKey(r), 120, time.Minute) {
 		fail(w, 429, errors.New("操作频繁，请稍后重试"))
+		return
+	}
+	if a.nodes != nil && strings.HasPrefix(path, "/api/nodes/") {
+		a.nodeAPI(w, r, strings.TrimPrefix(path, "/api/nodes/"))
 		return
 	}
 	result, e := a.api(r)

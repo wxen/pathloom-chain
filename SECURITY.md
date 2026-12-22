@@ -1,4 +1,27 @@
-# 安全与恢复
+# Security and recovery · 安全与恢复
+
+## 0.5 node boundary
+
+Use a dedicated service account and a trusted host. The [node manager](docs/nodes.md) is optional. Node traffic is governed by the linked credential and node policy. The classic catalog, port restrictions and site readiness are separate. Review the default action and each intended recipient before enabling a credential. Keep the exposed surface limited to services you operate. Neither the license nor an upstream subscription automatically authorizes redistribution.
+
+- **Protect the administrator.** Store the administrator key and authenticator independently. An authenticated administrator can retrieve usable client secrets. Do not share a console session or put a node credential in an administrator field. A reset of the administrator does not revoke device or API credentials.
+- **Protect state and backups.** The hub uses AES-256-GCM for `nodes.v1.enc` with an independent external key. The exact `web.endpoint` and `nodes.devicePort` are authenticated along with the file. Preserve all three when restoring. Keep the key outside state and source control, preferably root-owned and readable only by the dedicated service group (0640). A service-owned 0600 file is also supported. Classic `auth.json`, `state.json` and certificate material need separate protection.
+- **Protect delivery.** A node subscription URL authorizes retrieval of working credentials. A proxy URL contains a credential. Treat URLs, QR codes, clipboard contents, exported profiles and diagnostic traces as secrets. Do not collect request paths for `/subscriptions/` or credential-bearing headers in logs. Use private directories and files. A one-time link can be consumed before the client finishes saving it.
+- **Respond to exposure.** Revoke a leaked subscription, then rotate or revoke every affected credential. Replace device files and integration settings. Reissue new links as necessary. Deleting local copies or invalidating the link alone leaves previously downloaded credentials usable. A provider password, a node secret and the external state key have different recovery procedures.
+- **Understand transport coverage.** A verified TLS connection protects the device-to-hub hop. Continue to verify the origin certificate in the client. An IP-authorized HTTP or SOCKS5 assignment has no outer encryption on the upstream hop. Network observers there can see destination metadata and any application traffic sent in plaintext. Limit destinations and follow provider rules.
+- **Recover deliberately.** Stop the service and back up the full, matching files before an upgrade. Keep protected copies of the key and the encrypted database separately. A missing node database starts empty. A mismatched key or endpoint can prevent startup. Do not regenerate the key over existing state. Review restored quotas, clock, subscriptions and revocations before reopening service. Persisted reservations can count as used after an abrupt stop.
+
+For a private report, use the contact route in [LICENSE](LICENSE). Describe only the affected version, the sanitized failure category and reproduction using synthetic data. Keep real domains, raw requests, authorization URLs, credentials, private addresses and keys out of reports.
+
+## 0.5 节点边界
+
+[节点管理](docs/nodes.zh-CN.md)与经典站点授权分别执行。经典的域名列表、逻辑端口和站点就绪检查不会限制新节点。管理员可以再次导出有效客户端凭据。签发前请核对策略的默认动作、目标范围和接收人。
+
+节点状态文件 `nodes.v1.enc` 使用独立外置密钥加密，并绑定完整的 `web.endpoint` 和 `nodes.devicePort`。推荐密钥由 root 持有、专用服务组可读、权限 0640，或由服务账户持有、权限 0600。另行保护经典状态和证书。停机备份全部匹配文件，密钥与加密状态分开保管。意外缺失数据库时会创建新的空状态。密钥或绑定信息不匹配可能阻止启动，不要直接覆盖旧密钥。恢复后先核对时钟、已用额度、吊销记录和对外授权。
+
+节点订阅地址可以领取有效凭据，单服务代理地址直接含密钥。不要记录完整订阅路径、认证头、截图、剪贴板和原始调试信息。如果订阅泄露，应撤销链接，再更换或销毁其中每一份受影响的凭据。仅删除链接不会使已交付的配置失效。设备到服务器的 TLS 与服务器到上游的传输分别核验，IP 授权的 HTTP 和 SOCKS5 代理段没有外层加密。
+
+## 经典控制台与通用维护
 
 ## 保护对象
 

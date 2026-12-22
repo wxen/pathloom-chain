@@ -1,0 +1,13 @@
+node_modules/
+credentials/
+HANDOFF.md
+*.proxy
+*.zip
+*.tgz
+*.log
+*.pem
+*.crt
+*.key
+.env*
+.DS_Store
+MANIFEST.sha256

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Per-service HTTPS proxy route",
+  "description": "Trusted settings for a single HTTPS origin. The application must select secret references; never accept file paths or environment names from a remote service.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "url"
+  ],
+  "properties": {
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^/@?#\\s]+(?:[/?][^#\\s]*)?$",
+      "examples": [
+        "https://service.example/mcp"
+      ]
+    },
+    "proxy": {
+      "type": "string",
+      "pattern": "^(?:|https://[A-Za-z0-9_-]+:[A-Za-z0-9_-]+@[A-Za-z0-9.-]+(?::[1-9][0-9]{0,4})?/?)$",
+      "maxLength": 1024,
+      "writeOnly": true,
+      "description": "Blank selects direct HTTP-layer networking. Treat a nonempty URL as a secret."
+    },
+    "proxyFile": {
+      "type": "string",
+      "minLength": 1,
+      "examples": [
+        "./credentials/demo-model.proxy"
+      ]
+    },
+    "proxyEnv": {
+      "type": "string",
+      "pattern": "^PATHLOOM_[A-Z0-9_]{1,80}$",
+      "examples": [
+        "PATHLOOM_PROXY"
+      ]
+    },
+    "timeoutMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400000,
+      "default": 120000
+    }
+  },
+  "allOf": [
+    {
+      "not": {
+        "required": [
+          "proxy",
+          "proxyFile"
+        ]
+      }
+    },
+    {
+      "not": {
+        "required": [
+          "proxy",
+          "proxyEnv"
+        ]
+      }
+    },
+    {
+      "not": {
+        "required": [
+          "proxyEnv",
+          "proxyFile"
+        ]
+      }
+    }
+  ]
+}
