@@ -99,9 +99,20 @@ def main():
                 subprocess.run(["go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-o",
                                 str(executable), "./cmd/pathloom"], check=True, cwd=work, env=buildenv)
                 check_build(executable, work, buildenv)
+                helper = work / ("pathloom-check-linux-" + arch)
+                subprocess.run(["go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-o",
+                                str(helper), "./cmd/pathloom-check"], check=True, cwd=work, env=buildenv)
+                metadata = subprocess.check_output(["go", "version", "-m", str(helper)],
+                                                   cwd=work, env=buildenv, text=True)
+                if not any(row.strip()=="path\t"+APP+"-check" for row in metadata.splitlines()):
+                    raise ValueError("unexpected diagnostic executable")
                 packaged = dict(files)
-                packaged["bin/" + executable.name] = executable.read_bytes()
-                packaged["BINARY.sha256"] = (sha(executable) + "  bin/" + executable.name + "\n").encode()
+                for program in (executable, helper):
+                    packaged["bin/" + program.name] = program.read_bytes()
+                packaged["BINARY.sha256"] = "".join(
+                    sha(program) + "  bin/" + program.name + "\n"
+                    for program in (executable, helper)
+                ).encode()
                 make_archive(staged / (release + "-linux-" + arch + ".tar.gz"), release, packaged, stamp)
             entries = [sha(f) + "  " + f.name for f in sorted(staged.glob("*.tar.gz"))]
             (staged / "SHA256SUMS").write_text("\n".join(entries)+"\n")

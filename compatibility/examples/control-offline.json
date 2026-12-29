@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "checked": 1700000000,
+  "access": "gateway",
+  "exit": "provider",
+  "service": "sunlogin",
+  "checks": {
+    "device": "pass",
+    "link": "pass",
+    "gateway": "pass",
+    "carrier": "pass",
+    "daemon": "pass",
+    "dns": "pass",
+    "hub": "pass",
+    "provider": "pass",
+    "tcp": "pass",
+    "tls": "pass",
+    "response": "pass",
+    "source": "pass",
+    "entitlement": "pass",
+    "login": "pass",
+    "presence": "pass",
+    "session": "pass",
+    "transfer": "pass",
+    "control": "fail"
+  }
+}

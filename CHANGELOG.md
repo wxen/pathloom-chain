@@ -1,5 +1,11 @@
 # Changelog · 版本记录
 
+## 0.5.1 · 2026-12-29
+
+- Ship [pathloom-check](compatibility/README.md) alongside the Linux hub. Generate exact, optional rules for remote assistance and regional developer services. Require a separate selection for candidate session endpoints. Exports for the classic HTTPS service reject unsupported protocols.
+- Assess client, cable, gateway, resolver, forwarding process, upstream, application response and management status independently. A stale report cannot establish readiness. The offline helper has no network or route-changing operation.
+- 新增[离线兼容性工具](compatibility/README.zh-CN.md)。可分别核对向日葵官网、登录、控制与会话，以及国内编程助手的精确主机和协议。诊断项覆盖线路、网关、上游、应用及独立管理入口，不自动回退或更换出口。原有服务不会自行导入任何例外。
+
 ## 0.5.0 · 2026-12-22
 
 - Add the opt-in [node manager](docs/nodes.md) for OTP-protected web hubs, with English and Simplified Chinese controls. Enabling `nodes` moves the classic hub page to `/classic`. Without that option the previous home page remains in place.

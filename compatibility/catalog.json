@@ -1,0 +1,87 @@
+[
+  {
+    "id": "sunlogin-site",
+    "purpose": {"en": "Sunlogin website", "zh": "向日葵官网"},
+    "hosts": ["sunlogin.oray.com"],
+    "network": "tcp", "port": 443,
+    "sources": ["https://sunlogin.oray.com/"]
+  },
+  {
+    "id": "sunlogin-login",
+    "purpose": {"en": "Sunlogin login check", "zh": "向日葵被控端登录检查"},
+    "hosts": ["client.oray.net"],
+    "network": "tcp", "port": 443,
+    "sources": ["https://service.oray.com/question/831.html"]
+  },
+  {
+    "id": "sunlogin-control",
+    "purpose": {"en": "Possible control dependencies", "zh": "控制链候选依赖"},
+    "hosts": ["slapi.oray.net", "api-std.sunlogin.oray.com", "ws-adv02.sunlogin.oray.com", "rc10-linux.oray.com"],
+    "network": "tcp", "port": 443, "candidate": true
+  },
+  {
+    "id": "sunlogin-biz",
+    "purpose": {"en": "Additional control candidates", "zh": "额外控制链候选主机"},
+    "hosts": ["slapi-biz.oray.net", "rc10biz.oray.com"],
+    "network": "tcp", "port": 443, "candidate": true
+  },
+  {
+    "id": "sunlogin-session-tcp",
+    "purpose": {"en": "Possible TCP session endpoints", "zh": "会话候选主机 TCP"},
+    "hosts": ["slp2p-65021-adv.oray.net", "slp2p-88111-adv.oray.net", "slp2p-99111-adv.oray.net", "slp2p-99112-adv.oray.net"],
+    "network": "tcp", "port": 443, "candidate": true
+  },
+  {
+    "id": "sunlogin-session-udp",
+    "purpose": {"en": "Possible UDP session endpoints", "zh": "会话候选主机 UDP"},
+    "hosts": ["slp2p-65021-adv.oray.net", "slp2p-88111-adv.oray.net", "slp2p-99111-adv.oray.net", "slp2p-99112-adv.oray.net"],
+    "network": "udp", "port": 4118, "candidate": true
+  },
+  {
+    "id": "workbuddy-cn",
+    "purpose": {"en": "WorkBuddy China website and browser sign-in", "zh": "WorkBuddy 国内官网和浏览器登录"},
+    "hosts": ["workbuddy.cn", "www.workbuddy.cn"],
+    "network": "tcp", "port": 443,
+    "sources": ["https://www.workbuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Installation-Win-Guide"]
+  },
+  {
+    "id": "tencent-copilot-cn",
+    "purpose": {"en": "Tencent coding services in China", "zh": "腾讯国内编程助手服务"},
+    "notice": {"en": "WorkBuddy Enterprise and CodeBuddy may share these hosts. Every matching application is affected.", "zh": "WorkBuddy 企业版和 CodeBuddy 可能共用这些主机，所有匹配的应用均受影响。"},
+    "hosts": ["copilot.tencent.com", "api.copilot.tencent.com", "copilot-invite.tencent.com"],
+    "network": "tcp", "port": 443,
+    "sources": ["https://cloud.tencent.com/document/product/1831/134363", "https://www.codebuddy.cn/docs/ide/Getting-Started/Upgrade-5.0"]
+  },
+  {
+    "id": "trae-cn",
+    "purpose": {"en": "TRAE China sign-in and supporting resources", "zh": "TRAE 中国版登录和关联资源"},
+    "notice": {"en": "Verify the China edition. These host rules affect other clients using the same API or assets.", "zh": "请核对中国版。使用相同 API 或资源主机的其他客户端也会匹配。"},
+    "hosts": ["trae.cn", "www.trae.cn", "api.trae.cn", "lf-cdn.trae.com.cn"],
+    "network": "tcp", "port": 443,
+    "sources": ["https://docs.trae.cn/enterprise_login-failure?lang=zh", "https://forum.trae.cn/t/topic/2564"]
+  },
+  {
+    "id": "deepseek-harness",
+    "purpose": {"en": "DeepSeek Harness accounts, authorization and inference", "zh": "DeepSeek Harness 账户、授权与推理"},
+    "notice": {"en": "Hosts may be shared across editions and regions. Other clients using api.deepseek.com also match.", "zh": "主机可能跨版本和地区共用。使用 api.deepseek.com 的其他客户端也会匹配。"},
+    "hosts": ["platform.deepseek.com", "harness.deepseek.com", "api.deepseek.com"],
+    "network": "tcp", "port": 443,
+    "sources": ["https://github.com/deepseek-ai/deepseek-harness/blob/c66d0951286d8351e85186dc50d660ae2703ba4c/packages/account/deepseek-account/README.zh.md#L57-L78", "https://api-docs.deepseek.com/zh-cn/"]
+  },
+  {
+    "id": "kimi-code-cn",
+    "purpose": {"en": "Kimi Code China membership API, authentication and desktop downloads", "zh": "Kimi Code 国内会员接口、登录认证和桌面下载"},
+    "notice": {"en": "Authentication and downloads may be shared across regions. Every application and URL path on a selected host matches.", "zh": "认证和下载主机可能跨地区共用。选定主机上的所有应用和 URL 路径均会匹配。"},
+    "hosts": ["api.kimi.com", "auth.kimi.com", "code.kimi.com"],
+    "network": "tcp", "port": 443,
+    "sources": ["https://www.kimi.com/help/kimi-code/faq", "https://www.kimi.com/code/docs/kimi-code-cli/configuration/env-vars.html", "https://www.kimi.com/help/kimi-code/desktop-getting-started"]
+  },
+  {
+    "id": "moonshot-metered-cn",
+    "purpose": {"en": "Moonshot China metered API", "zh": "Kimi 开放平台国内按量接口"},
+    "notice": {"en": "Metered API access is separate from Kimi Code membership. This route applies to all matching API clients.", "zh": "按量接口与 Kimi Code 会员独立。此规则影响所有匹配的 API 客户端。"},
+    "hosts": ["api.moonshot.cn"],
+    "network": "tcp", "port": 443,
+    "sources": ["https://www.kimi.com/help/kimi-code/faq"]
+  }
+]

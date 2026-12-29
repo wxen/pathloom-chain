@@ -10,6 +10,8 @@ Pathloom Chain is a self-hosted network console for personal and noncommercial i
 
 ## Choose an entry point
 
+Keep a local copy of [the offline checks and compatibility guide](compatibility/README.md). Run `make build` and `bin/pathloom-check catalog` to review exact service groups before a deployment. Website, sign-in and remote control can each have different network requirements. The helper can export optional, scoped client rules and diagnose incomplete, stale or conflicting connectivity reports without changing the active exit.
+
 | Task | Where to start | Scope |
 | --- | --- | --- |
 | Manage a hub's exits and routing rules | [Node manager](docs/nodes.md) at `/` or `/nodes` on an enabled hub | Configure assigned upstreams, edit ordered rules as a graph or text, preview a decision and check an exit |
@@ -83,7 +85,7 @@ node scripts/nodes_ui.cjs
 python3 -I -B -S scripts/nodes_ui_live.py
 ```
 
-`make linux` builds Linux amd64 and arm64 binaries. For reproducible release archives, run `python3 scripts/package.py` with Python 3.12+ in a clean committed checkout. The script packages the source, both Linux targets, dependency notices and checksums under `dist/`. Use `--out` to choose another directory. Verify the release source independently of its checksums. Keep runtime state, endpoint files, credentials and private handoff materials outside the repository.
+`make linux` builds the main program and the offline `pathloom-check` helper for Linux amd64 and arm64. For reproducible release archives, run `python3 scripts/package.py` with Python 3.12+ in a clean committed checkout. The script packages the source, both Linux targets, dependency notices and checksums under `dist/`. Use `--out` to choose another directory. Verify the release source independently of its checksums. Keep runtime state, endpoint files, credentials and private handoff materials outside the repository.
 
 ## License
 

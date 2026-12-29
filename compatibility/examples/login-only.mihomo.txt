@@ -1,0 +1,1 @@
+  - 'AND,((DOMAIN,client.oray.net),(NETWORK,TCP),(DST-PORT,443)),DIRECT'

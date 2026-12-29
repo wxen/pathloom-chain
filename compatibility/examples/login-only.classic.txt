@@ -1,0 +1,2 @@
+DOMAIN,client.oray.net,DIRECT
+MATCH,REJECT
