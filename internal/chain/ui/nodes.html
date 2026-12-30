@@ -25,8 +25,8 @@
     </svg>
     <h1 id="login-title">Server sign in</h1>
     <p id="login-host" class="quiet balanced"></p>
-    <form id="login" class="stack">
-      <label><span id="key-label">Admin key</span><input id="login-key" type="password" required maxlength="256" autocomplete="current-password" spellcheck="false"></label>
+    <form id="login" class="stack" autocomplete="off">
+      <label><span id="key-label">Console key</span><input id="login-key" type="password" required maxlength="256" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
       <label id="login-factor"><span id="otp-label">Authenticator code</span><input id="login-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label>
       <p id="login-error" class="error" role="alert"></p>
       <button id="login-submit" class="primary" type="submit">Sign in</button>
@@ -38,7 +38,8 @@
     <div class="brand"><img src="/mark.svg" alt="" width="34" height="34">Pathloom</div>
     <nav id="navigation" aria-label="Server"></nav>
     <div class="utility">
-      <a href="/classic" id="classic"></a>
+      <a id="lan" hidden referrerpolicy="no-referrer"></a>
+      <a id="classic" hidden referrerpolicy="no-referrer"></a>
       <button type="button" class="ghost" data-action="language" lang="zh-CN">中文</button>
       <button type="button" class="ghost" id="logout" data-action="logout"></button>
     </div>

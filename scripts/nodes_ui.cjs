@@ -61,6 +61,7 @@ function fixture(){
       return reply({ok:signedIn},signedIn?200:401);
     }
     if(!signedIn)return reply({error:"Sign in"},401);
+    if(op==="session")return reply({error:"Method not allowed"},405);
     if(op==="nodes"&&request.method()==="GET")return reply(state);
     if(request.headers()["x-csrf-token"]!==challenge||request.headers().origin!==origin||request.method()!=="POST"){
       errors.push("invalid request headers");

@@ -24,6 +24,7 @@ import (
 var assets embed.FS
 
 type App struct {
+	lan           *lanBridge
 	nodes         *nodeService
 	transfers     handoffSlot
 	uplinkStatus  linkStatus
@@ -63,6 +64,12 @@ func Open(c Config, dir string) (*App, error) {
 			app.Close()
 			return nil, e
 		}
+	}
+	if err := app.initLAN(dir); err != nil {
+		// An invalid optional registration must not bring down the hub or
+		// its independent data paths. No LAN operation can proceed.
+		app.lan = nil
+		fmt.Fprintln(os.Stderr, "Remote LAN control disabled. Review the private registration file.")
 	}
 	return app, nil
 }
@@ -274,6 +281,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.measure(w, r)
 		return
 	}
+	if a.lanPage(w, r) {
+		return
+	}
 	if filename, ok := staticPaths[path]; ok && (r.Method == "GET" || r.Method == "HEAD") {
 		raw, e := assets.ReadFile("ui/" + filename)
 		if e != nil {
@@ -298,6 +308,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(path, "/link/") {
 		if a.cfg.Role != Hub || r.Method != "POST" || r.Header.Get("Origin") != "" || r.Header.Get("Cookie") != "" || r.Header.Get("Sec-Fetch-Site") != "" {
 			fail(w, 403, errDenied)
+			return
+		}
+		if path == "/link/lan" {
+			a.lanExchange(w, r)
 			return
 		}
 		a.link(w, r)
@@ -332,6 +346,28 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 401, errors.New("请重新登录后再操作"))
 		return
 	}
+	// Every delegated request terminates here. Classic and node administration
+	// remain owner-only, including exports and read-only configuration views.
+	if s.Subject != ownerID {
+		a.delegatedAPI(w, r, s)
+		return
+	}
+	if path == "/api/session" && r.Method == "GET" {
+		send(w, 200, sessionView{ID: ownerID, Name: "Owner", Role: ownerID, CSRF: s.CSRF, CanManageAccess: a.nodes != nil, LANAvailable: a.lanAvailable()})
+		return
+	}
+	if strings.HasPrefix(path, "/api/lan/") {
+		if r.Method == "POST" && !a.allow("write:"+peerKey(r), 120, time.Minute) {
+			fail(w, 429, errors.New("操作频繁，请稍后重试"))
+			return
+		}
+		a.lanAPI(w, r, s)
+		return
+	}
+	if a.nodes != nil && path == "/api/access" && r.Method == "GET" {
+		a.nodes.listAccess(w)
+		return
+	}
 	if path == "/api/live" && r.Method == "GET" {
 		d := a.store.view()
 		send(w, 200, map[string]any{"gateway": a.gatewayView(), "lease": a.networkLease(d), "version": d.Version, "now": a.now().Unix(), "activity": a.streams.view()})
@@ -356,6 +392,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !a.allow("write:"+peerKey(r), 120, time.Minute) {
 		fail(w, 429, errors.New("操作频繁，请稍后重试"))
+		return
+	}
+	if a.nodes != nil && strings.HasPrefix(path, "/api/access/") {
+		a.accessAPI(w, r, strings.TrimPrefix(path, "/api/access/"))
 		return
 	}
 	if a.nodes != nil && strings.HasPrefix(path, "/api/nodes/") {

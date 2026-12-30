@@ -117,6 +117,7 @@ type nodeUse struct {
 }
 type nodeService struct {
 	mu                   sync.Mutex
+	access               accessStore
 	aead                 cipher.AEAD
 	path, endpoint, host string
 	port                 int
@@ -285,6 +286,11 @@ func openNodes(cfg Config, dir string) (*nodeService, error) {
 	}
 	if err = service.db.validate(); err != nil {
 		return nil, err
+	}
+	if service.loadAccess() != nil {
+		// A delegated directory outage must not interrupt existing data
+		// connections. A disabled directory never authorizes a member.
+		service.access = accessStore{}
 	}
 	service.reindex()
 	if err = service.save(service.db); err != nil {

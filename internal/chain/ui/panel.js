@@ -95,7 +95,7 @@ function busy(button,action) {
   });
 }
 async function api(path,body) {
-  const req={method:body===undefined?"GET":"POST",cache:"no-store",credentials:"same-origin",redirect:"error",headers:{}};
+  const req={method:body===undefined?"GET":"POST",cache:"no-store",credentials:"same-origin",mode:"same-origin",referrerPolicy:"same-origin",redirect:"error",headers:{}};
   if(body!==undefined) {
     req.headers["Content-Type"]="application/json";
     if(state) req.headers["X-CSRF-Token"]=state.csrf;
@@ -1163,7 +1163,7 @@ async function pollLive(){
   const old=state,started=Date.now();
   livePoll=true;
   try{
-    const response=await fetch("/api/live",{cache:"no-store",credentials:"same-origin",redirect:"error",signal:AbortSignal.timeout(3500)});
+    const response=await fetch("/api/live",{cache:"no-store",credentials:"same-origin",mode:"same-origin",referrerPolicy:"same-origin",redirect:"error",signal:AbortSignal.timeout(3500)});
     if(old!==state)return;
     if(response.status===401){showLogin();return}
     if(!response.ok)throw Error();

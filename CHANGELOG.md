@@ -1,5 +1,12 @@
 # Changelog · 版本记录
 
+## 0.6.0 · 2026-12-30
+
+- Add optional viewer and operator identities, independent MFA, explicit credential scopes, owner-only administration and mobile controls. Existing owners keep their credentials. Member access changes invalidate that member's sessions.
+- Support up to 16 separately registered gateways through a typed, outbound-only management channel. Review saved and applied versions separately. A missed reply cannot automatically replay a write. The public release excludes site-specific gateway implementation and deployment data.
+- Add isolated state-copy checks, WebKit-compatible same-origin requests, narrow-screen controls and end-to-end tests on disposable hubs.
+- 支持独立的查看者、操作员、双因素登录和明确的节点授权范围。仅所有者可以管理已登记的家庭网关。新增手机端草案管理、版本冲突处理、发布确认和隔离副本检查。
+
 ## 0.5.2 · 2026-12-30
 
 - Add a `routed-api` template for desktop and developer tools. Distinguish the local API router, its saved outbound proxy and a verified forwarded response. Existing HTTPS and remote desktop snapshots keep their original checks. This update changes the offline helper only.

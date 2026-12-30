@@ -42,9 +42,11 @@ func equal(a, b string) bool {
 }
 
 type session struct {
-	CSRF    string
-	Created time.Time
-	Seen    time.Time
+	CSRF     string
+	Created  time.Time
+	Seen     time.Time
+	Subject  string
+	Revision uint64
 }
 type bucket struct {
 	Start time.Time
@@ -106,6 +108,21 @@ func peerKey(r *http.Request) string {
 	return ip.String()
 }
 func (a *App) checkLogin(ctx context.Context, key, code string) bool {
+	return a.verifyLogin(ctx, key, code, a.cred, a.cfg.RequireOTP, func(tick int64) bool {
+		return a.store.update(func(d *database) error {
+			if ctx.Err() != nil || (d.OTPTag == hash(string(a.cred.Salt)) && tick <= d.LastOTP) {
+				return errCredential
+			}
+			d.LastOTP = tick
+			d.OTPTag = hash(string(a.cred.Salt))
+			return nil
+		}) == nil
+	})
+}
+
+// All console identities share the same work limits and verification policy.
+// The caller commits a successful time step to that identity's own history.
+func (a *App) verifyLogin(ctx context.Context, key, code string, cred credentials, requireOTP bool, record func(int64) bool) bool {
 	if ctx.Err() != nil || len(key) < 1 || len(key) > 256 || len(code) > 12 {
 		return false
 	}
@@ -117,10 +134,10 @@ func (a *App) checkLogin(ctx context.Context, key, code string) bool {
 	default:
 		return false
 	}
-	if subtle.ConstantTimeCompare(derive(key, a.cred.Salt), a.cred.Digest) != 1 || ctx.Err() != nil {
+	if subtle.ConstantTimeCompare(derive(key, cred.Salt), cred.Digest) != 1 || ctx.Err() != nil {
 		return false
 	}
-	if !a.cfg.RequireOTP {
+	if !requireOTP {
 		return true
 	}
 	if len(code) != 6 {
@@ -132,18 +149,11 @@ func (a *App) checkLogin(ctx context.Context, key, code string) bool {
 	step := now.Unix() / 30
 	for _, offset := range []int64{0, -1, 1} {
 		tick := step + offset
-		expected, e := totp.GenerateCode(a.cred.OTP, time.Unix(tick*30, 0))
+		expected, e := totp.GenerateCode(cred.OTP, time.Unix(tick*30, 0))
 		if e != nil || !equal(code, expected) {
 			continue
 		}
-		return a.store.update(func(d *database) error {
-			if ctx.Err() != nil || (d.OTPTag == hash(string(a.cred.Salt)) && tick <= d.LastOTP) {
-				return errCredential
-			}
-			d.LastOTP = tick
-			d.OTPTag = hash(string(a.cred.Salt))
-			return nil
-		}) == nil
+		return record(tick)
 	}
 	return false
 }
@@ -156,7 +166,8 @@ func sessionCookie(id string, age int) *http.Cookie {
 	}
 }
 func (a *App) signIn(w http.ResponseWriter, r *http.Request, key, otp string) bool {
-	if !a.checkLogin(r.Context(), key, otp) {
+	subject, revision, ok := a.loginSubject(r.Context(), key, otp)
+	if !ok {
 		return false
 	}
 	c := a.auth
@@ -175,7 +186,7 @@ func (a *App) signIn(w http.ResponseWriter, r *http.Request, key, otp string) bo
 		delete(c.sessions, hash(old.Value))
 	}
 	id := token(32)
-	c.sessions[hash(id)] = session{CSRF: token(24), Created: now, Seen: now}
+	c.sessions[hash(id)] = session{CSRF: token(24), Created: now, Seen: now, Subject: subject, Revision: revision}
 	http.SetCookie(w, sessionCookie(id, int(lifetime/time.Second)))
 	return true
 }
@@ -200,7 +211,7 @@ func (a *App) authenticate(r *http.Request) (session, bool) {
 		return session{}, false
 	}
 	// A status-only poll must not keep an idle console unlocked.
-	if r.Method != "GET" || r.URL.Path != "/api/live" {
+	if r.Method != "GET" || (r.URL.Path != "/api/live" && r.URL.Path != "/api/nodes/summary" && r.URL.Path != "/api/session") {
 		s.Seen = now
 		a.auth.sessions[k] = s
 	}
@@ -222,19 +233,26 @@ func readCredentials(dir string, c Config) (credentials, error) {
 		return v, errors.New("missing or non-private credentials")
 	}
 	b, e := readLimited(path, 4096)
-	if e != nil || decode(b, &v) != nil || v.Schema != 1 || len(v.Digest) != 32 || len(v.Salt) != 16 || c.RequireOTP != (v.OTP != "") {
+	if e != nil || decode(b, &v) != nil {
 		return v, errors.New("authentication settings inconsistent")
 	}
-	if c.RequireOTP {
+	return v, v.validate(c.RequireOTP)
+}
+
+func (v credentials) validate(requireOTP bool) error {
+	if v.Schema != 1 || len(v.Digest) != 32 || len(v.Salt) != 16 || requireOTP != (v.OTP != "") {
+		return errors.New("authentication settings inconsistent")
+	}
+	if requireOTP {
 		decoded, decodeErr := base32.StdEncoding.DecodeString(v.OTP)
 		if decodeErr != nil || len(decoded) != 20 || base32.StdEncoding.EncodeToString(decoded) != v.OTP {
-			return v, errors.New("invalid second factor length")
+			return errors.New("invalid second factor length")
 		}
 		if _, e := totp.GenerateCode(v.OTP, time.Now()); e != nil {
-			return v, errors.New("invalid second factor")
+			return errors.New("invalid second factor")
 		}
 	}
-	return v, nil
+	return nil
 }
 func writeNew(path string, write func(io.Writer) error) error {
 	f, e := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)

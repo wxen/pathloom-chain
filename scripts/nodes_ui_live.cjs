@@ -8,7 +8,7 @@ const path = require("node:path");
 const {chromium}=require("playwright");
 const port=Number(process.argv[2]);
 const origin=`https://127.0.0.1:${port}`;
-const stats={posts:0,policies:0,devices:0,api:0,exports:0,singleUse:false,recurring:false,logout:false,external:0,errors:0};
+const stats={posts:0,policies:0,devices:0,api:0,exports:0,singleUse:false,recurring:false,logout:false,external:0,errors:0,members:0};
 
 function retrieve(url,ca){
   if(!url.startsWith(origin+"/subscriptions/"))throw new Error("Unexpected delivery origin");
@@ -25,6 +25,68 @@ function retrieve(url,ca){
     request.on("error",reject);
     request.on("timeout",()=>request.destroy(new Error("Request timeout")));
   });
+}
+
+
+// This fixture only uses fresh enrollments issued by the disposable loopback hub.
+function fixtureCode(seed){
+  const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bits=Array.from(seed,ch=>{
+    const n=alphabet.indexOf(ch);
+    assert.ok(n>=0);
+    return n.toString(2).padStart(5,"0");
+  }).join("");
+  const octets=Buffer.from(bits.match(/.{8}/g).map(s=>parseInt(s,2)));
+  const step=Buffer.alloc(8);
+  step.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));
+  const digest=crypto.createHmac("sha1",octets).update(step).digest();
+  octets.fill(0);
+  return String((digest.readUInt32BE(digest.at(-1)&15)&0x7fffffff)%1000000).padStart(6,"0");
+}
+async function assignedMember(browser,role,key,seed){
+  const page=await browser.newPage({viewport:{width:320,height:640},hasTouch:true,isMobile:true,serviceWorkers:"block",acceptDownloads:false});
+  page.setDefaultTimeout(5000);
+  page.on("pageerror",()=>{stats.errors++;});
+  await page.route("**/*",route=>{
+    const req=route.request();
+    const url=new URL(req.url());
+    const allowed= req.method()==="GET"?["/nodes","/nodes.css","/nodes.js","/mark.svg","/api/info","/api/session","/api/nodes/summary"]:
+      req.method()==="POST"?["/api/login","/api/logout",...(role==="operator"?["/api/nodes/toggle-credential"]:[])]:[];
+    if(url.origin!==origin||url.search||url.hash||url.username||url.password||!allowed.includes(url.pathname)){
+      stats.external++;
+      return route.abort();
+    }
+    if(req.method()==="POST")stats.posts++;
+    return route.continue();
+  });
+  const find=s=>page.locator(s);
+  const idle=()=>find("body:not([aria-busy])").waitFor({state:"attached"});
+  const tap=async s=>{await find(s).first().tap();await idle();};
+  await page.goto(origin+"/nodes");
+  await find("#signin").waitFor();
+  await find("#login-key").fill(key);
+  await find("#login-otp").fill(fixtureCode(seed));
+  await tap("#login-submit");
+  await find("#workspace").waitFor();
+  assert.equal(await find("#workspace").getAttribute("data-role"),role);
+  assert.equal(await find("#classic[href],#lan[href],#navigation button,[data-action=export]").count(),0);
+  assert.equal(await find(".assigned-row").count(),1);
+  const toggle="[data-action=toggle-assigned]";
+  assert.equal(await find(toggle).count(),role==="operator"?1:0);
+  if(role==="operator"){
+    for(const label of ["Pause","Resume"]){
+      assert.equal(await find(toggle).innerText(),label);
+      await tap(toggle);
+      await tap("#confirm");
+    }
+  }
+  return async()=>{
+    await tap("[data-action=refresh]");
+    assert.ok(await find("#signin").isVisible());
+    assert.equal(await find("#view").textContent(),"");
+    assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
+    await page.close();
+  };
 }
 
 let phase="setup";
@@ -198,6 +260,56 @@ async function exercise(page,ca){
   await use("revoke",account.id);
   await submit();
   assert.equal((await snapshot()).credentials.length,3);
+  phase="member enrollment and revocation";
+  await page.setViewportSize({width:375,height:740});
+  await use("to-members");
+  await use("new-member");
+  await fill("member-name","Temporary viewer");
+  await find("#assignment-list input").first().check();
+  await submit();
+  await use("show-enrollment","key");
+  const viewerKey=await text("enroll-key");
+  assert.ok(viewerKey.length>20);
+  await use("show-enrollment","otp");
+  const viewerSeed=await text("enroll-otp");
+  assert.equal(await byID("enroll-key").textContent(),"");
+  assert.ok(await byID("enroll-qr").isVisible());
+  assert.equal(await byID("enroll-qr").evaluate(el=>el.width),400);
+  await close();
+  assert.equal(await find("#enroll-key,#enroll-otp,#enroll-qr").count(),0);
+  phase="viewer mobile sign-in";
+  const viewerRemoved=await assignedMember(page.context().browser(),"viewer",viewerKey,viewerSeed);
+  phase="viewer scope update";
+  await use("edit-member");
+  await select("member-role","operator");
+  await find("#assignment-list input").last().check();
+  await submit();
+  assert.match(await text("view"),/2 credentials/);
+  await viewerRemoved();
+  await use("revoke-member");
+  await submit();
+  assert.equal(await find(".member-row").count(),0);
+  assert.equal((await snapshot()).credentials.length,3);
+  stats.members++;
+  phase="operator enrollment";
+  await use("new-member");
+  await fill("member-name","Temporary operator");
+  await select("member-role","operator");
+  await find("#assignment-list input").first().check();
+  await submit();
+  await use("show-enrollment","key");
+  const operatorKey=await text("enroll-key");
+  await use("show-enrollment","otp");
+  const operatorSeed=await text("enroll-otp");
+  await close();
+  phase="operator mobile pause and resume";
+  const operatorRemoved=await assignedMember(page.context().browser(),"operator",operatorKey,operatorSeed);
+  phase="operator revocation";
+  await use("revoke-member");
+  await submit();
+  await operatorRemoved();
+  stats.members++;
+  await use("to-credentials");
   phase="sign out";
   await click(find("#workspace [data-action=language]"));
   assert.equal(await text("title"),"访问凭据");
@@ -220,12 +332,12 @@ async function main(){
     page.setDefaultTimeout(5000);
     page.on("pageerror",()=>{stats.errors++;});
     page.on("console",message=>{if(message.type()==="error"&&!message.text().includes("Failed to load resource"))stats.errors++;});
-    const allowed=/^\/api\/(?:login|logout|nodes\/(?:parse|preview|upstream|toggle-upstream|credential|toggle-credential|policy|undo-policy|export|subscription|unsubscribe|revoke|rotate))$/;
+    const allowed=/^\/api\/(?:login|logout|access\/(?:create|update|revoke)|nodes\/(?:parse|preview|upstream|toggle-upstream|credential|toggle-credential|policy|undo-policy|export|subscription|unsubscribe|revoke|rotate))$/;
     await page.route("**/*",route=>{
       const request=route.request();
       const url=new URL(request.url());
       const writable=request.method()==="POST"&&allowed.test(url.pathname);
-      const readable=request.method()==="GET"&&["/","/nodes.css","/nodes.js","/mark.svg","/api/info","/api/nodes"].includes(url.pathname);
+      const readable=request.method()==="GET"&&["/","/nodes.css","/nodes.js","/mark.svg","/api/info","/api/nodes","/api/access","/api/session"].includes(url.pathname);
       if(url.origin!==origin||url.search||url.hash||url.username||url.password||(!writable&&!readable)){
         stats.external++;
         return route.abort();

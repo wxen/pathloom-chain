@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f6f7fa">
+  <meta name="referrer" content="same-origin">
+  <title>LAN gateways · Pathloom</title>
+  <link rel="icon" type="image/svg+xml" href="/mark.svg">
+  <link rel="stylesheet" href="/lan.css">
+  <script defer src="/lan.js"></script>
+</head>
+<body>
+  <header><div class="shell row">
+    <a id="server" href="/" class="brand"><img src="/mark.svg" width="32" height="32" alt="">Pathloom</a>
+    <nav><a id="back" href="/">Server</a><button type="button" data-act="language" id="language">中文</button></nav>
+  </div></header>
+  <main class="shell">
+    <noscript>Enable JavaScript to manage LAN gateways. 请启用 JavaScript 管理网关。</noscript>
+    <div class="row title">
+      <h1 id="title">LAN gateways</h1>
+      <button type="button" id="refresh" data-act="refresh">Refresh</button>
+    </div>
+    <p id="message" role="status">Reading gateway status…</p>
+    <div id="workspace"></div>
+  </main>
+  <dialog id="confirm" aria-labelledby="dialog-title"></dialog>
+</body>
+</html>

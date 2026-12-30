@@ -38,7 +38,7 @@ func browserRequest(a *App, path, body string, options ...func(*http.Request)) *
 }
 func syntheticAuth(a *App) func(*http.Request) {
 	id := token(32)
-	s := session{CSRF: token(24), Created: a.now(), Seen: a.now()}
+	s := session{CSRF: token(24), Created: a.now(), Seen: a.now(), Subject: ownerID}
 	a.auth.sessions[hash(id)] = s
 	return func(r *http.Request) { r.AddCookie(sessionCookie(id, 100)); r.Header.Set("X-CSRF-Token", s.CSRF) }
 }

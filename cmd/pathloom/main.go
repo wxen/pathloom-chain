@@ -20,7 +20,7 @@ func main() {
 }
 func run() error {
 	if len(os.Args) < 2 {
-		return errors.New("usage: pathloom <validate|init|serve|reset-admin|renew-local|fetch> [flags]")
+		return errors.New("usage: pathloom <validate|check-copy|init|serve|reset-admin|renew-local|fetch> [flags]")
 	}
 	op := os.Args[1]
 	f := flag.NewFlagSet(op, flag.ExitOnError)
@@ -49,6 +49,8 @@ func run() error {
 	case "validate":
 		fmt.Println("configuration valid")
 		return nil
+	case "check-copy":
+		return chain.CheckCopy(c, *state, os.Stdout)
 	case "init", "reset-admin":
 		if e = chain.Init(c, *state, *bundle, op == "reset-admin"); e != nil {
 			return e

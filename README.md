@@ -4,7 +4,7 @@
 
 Pathloom Chain is a self-hosted network console for personal and noncommercial internal use. A hub can serve a laptop, phone or individual API integration without a separate hardware gateway. Each credential has an editable routing policy, usage counter, expiry and connection limits.
 
-**Version 0.5.0** adds an opt-in node manager alongside the existing site and hub consoles. The new interface starts in English and supports Simplified Chinese from the sign-in page and sidebar.
+**Version 0.6.0** adds [scoped console members](docs/access.md) and a [mobile LAN console](docs/lan.md) for independently enrolled gateways. Sign in with the same domain on mobile or desktop. The owner can manage the server and approved sites. Members receive only their assigned view or explicitly granted pause and resume controls. The interface starts in English and supports Simplified Chinese from the sign-in page and sidebar.
 
 ![Node manager showing an editable routing graph with synthetic destinations](docs/nodes-en.png)
 

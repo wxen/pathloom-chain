@@ -120,6 +120,7 @@ aside .brand { margin:0 12px 36px }
 #navigation .count { margin-left:auto; min-width:21px; border-radius:7px; padding:3px 5px; font-size:11px; color:var(--mute); background:#eaf0f5 }
 #navigation button.active .count { background:#d8e7ff; color:var(--accent) }
 .utility { margin-top:auto; padding-top:16px; border-top:1px solid var(--line) }
+.compact-lan { display:none }
 #content { width:100%; max-width:1420px; margin-inline:auto; padding:38px clamp(24px,4vw,60px) 28px; outline:none }
 header { display:flex; align-items:center; gap:16px; justify-content:space-between; margin-bottom:26px; flex-wrap:wrap }
 #overline { margin-bottom:6px; display:flex; align-items:center; gap:7px }
@@ -164,6 +165,17 @@ footer { margin:20px 3px 0 }
 .record.event { grid-template-columns:minmax(145px,.6fr) minmax(98px,1fr) minmax(90px,1fr) }
 .record.event time { color:var(--mute); font-size:13px }
 .record.route { grid-template-columns:minmax(135px,1fr) minmax(142px,1fr) minmax(94px,.6fr) auto }
+.record.member-row { grid-template-columns:minmax(165px,1.5fr) minmax(94px,.6fr) minmax(125px,1fr) auto }
+.record.assigned-row { grid-template-columns:minmax(165px,1.35fr) 1fr 1fr auto }
+.assignments summary { cursor:pointer; color:var(--accent); font-weight:550; font-size:13px; padding:8px 0 }
+.assignments ul { display:grid; gap:10px; padding:5px 0; list-style:none }
+.assignments .sub { margin-top:1px }
+.assignment-picker { gap:9px }
+.assignment-picker .check { min-height:48px }
+.enroll-part { display:grid; gap:10px; padding-top:15px; border-top:1px solid var(--line) }
+.enroll-part code { display:block; user-select:all; -webkit-user-select:all; font-size:14px; background:var(--soft); padding:13px; border-radius:12px; word-break:break-all }
+#enroll-qr { width:min(100%,280px); height:auto; margin:0 auto; image-rendering:pixelated }
+#enroll-feedback:empty { display:none }
 .quota { display:block; width:100%; height:6px; border:none; border-radius:4px; overflow:hidden; margin:7px 0; accent-color:var(--accent); background:var(--soft) }
 .quota::-webkit-progress-bar { background:var(--soft) }
 .quota::-webkit-progress-value { background:var(--accent); border-radius:4px }
@@ -238,7 +250,7 @@ button.block:hover:not(:disabled) { border-color:#75a0ed; color:var(--accent) }
 #preview-result { margin-top:13px }
 #inline-state { font-size:13px; flex:1 1 195px; color:var(--mute) }
 @media (max-width:1150px) {
- .record.credential,.record.upstream,.record.upstream.compact,.record.subscription,.record.route { grid-template-columns:1fr 1fr 1fr }
+ .record.credential,.record.upstream,.record.upstream.compact,.record.subscription,.record.route,.record.member-row,.record.assigned-row { grid-template-columns:1fr 1fr 1fr }
  .record:not(.event) .tools { grid-column:1/-1; justify-content:flex-start }
 }
 @media (max-width:890px) {
@@ -249,6 +261,8 @@ button.block:hover:not(:disabled) { border-color:#75a0ed; color:var(--accent) }
  .utility { grid-column:2; grid-row:1; margin:0; border:none; padding:0; display:flex; align-items:center; justify-content:flex-end; gap:3px }
  .utility button,.utility a { width:auto; padding:7px 9px; min-height:36px; gap:5px; font-size:13px }
  #navigation { grid-row:2; grid-column:1/-1; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px }
+ #navigation.with-members { grid-template-columns:repeat(6,minmax(0,1fr)) }
+ #navigation.with-members button { gap:4px; padding-inline:2px; font-size:12px }
  #navigation button { justify-content:center; gap:5px; padding:10px 5px; font-size:13px }
  #navigation .count { display:none }
  #content { padding:25px 19px }
@@ -258,6 +272,8 @@ button.block:hover:not(:disabled) { border-color:#75a0ed; color:var(--accent) }
  body { font-size:14px }
  .utility button,.utility a { padding:8px; gap:0 }
  .utility .text { display:none }
+ .utility .compact-lan { display:inline; color:var(--accent); font-weight:600; white-space:nowrap }
+ .utility #lan .icon { display:none }
  .utility [data-action=language] .text { display:inline }
  .utility [data-action=language] .icon { display:none }
  #navigation button { flex-direction:column; padding:8px 2px; font-size:11px; gap:5px; overflow-wrap:anywhere }
@@ -275,7 +291,7 @@ button.block:hover:not(:disabled) { border-color:#75a0ed; color:var(--accent) }
  header { gap:14px; margin-bottom:19px }
  header .tools,#actions { justify-content:flex-start }
  header .tools { gap:5px; flex:1 1 auto }
- .record.credential,.record.upstream,.record.upstream.compact,.record.subscription,.record.route { grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
+ .record.credential,.record.upstream,.record.upstream.compact,.record.subscription,.record.route,.record.member-row,.record.assigned-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
  .record.event { grid-template-columns:1fr 1fr }
  .record.event time { grid-column:1/-1 }
  .record:not(.event) .identity { grid-column:1/-1 }
@@ -301,6 +317,15 @@ button.block:hover:not(:disabled) { border-color:#75a0ed; color:var(--accent) }
  input,select,textarea { font-size:16px }
  #script { font-size:14px }
  #dialog-actions button { min-height:40px }
+ dialog.member-dialog { max-height:94svh; overflow-y:auto; scroll-padding-bottom:80px }
+ .member-dialog :is(#dialog-body,#dialog-form) { gap:12px }
+ .member-dialog .assignment-picker { gap:7px }
+ .member-dialog .checklist { max-height:clamp(125px,21svh,215px) }
+ .member-dialog #dialog-actions { position:sticky; bottom:-18px; z-index:1; margin:0 -18px -18px; padding:12px 18px 16px; background:white; border-top:1px solid var(--line) }
+ .member-dialog #dialog-actions button { min-height:44px }
+ .enroll-part button,.record.member-row .tools button,.record.assigned-row .tools button { min-height:44px }
+ #navigation.with-members { grid-template-columns:repeat(3,minmax(0,1fr)) }
+ #navigation.with-members button { flex-direction:row; min-height:44px }
  .filters>select,.filters>input { max-width:none }
  footer { font-size:11px }
 }
@@ -315,6 +340,14 @@ button.block:hover:not(:disabled) { border-color:#75a0ed; color:var(--accent) }
  .editor .toolbar { align-items:start }
  .panel-tabs { width:100% }
  .panel-tabs button { flex:1 }
+ #navigation.with-members button { font-size:11px }
+ .utility { gap:1px }
+ .utility button,.utility a { min-height:40px; padding-inline:7px }
+}
+@media (max-width:355px) {
+ aside .brand { gap:6px; font-size:17px }
+ aside .brand img { width:26px; height:26px }
+ .utility button,.utility a { padding-inline:6px; flex-shrink:0 }
 }
 @media (prefers-reduced-motion:reduce) {
  * { transition:none!important }
