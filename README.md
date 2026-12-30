@@ -10,6 +10,8 @@ Pathloom Chain is a self-hosted network console for personal and noncommercial i
 
 ## Choose an entry point
 
+**Using a local API router?** Before retiring a desktop proxy, check the router's saved outbound setting even when it has no active connections. The [routed API checklist](compatibility/README.md#local-api-routing) covers this handoff. It is available in `pathloom-check` 0.5.2.
+
 Keep a local copy of [the offline checks and compatibility guide](compatibility/README.md). Run `make build` and `bin/pathloom-check catalog` to review exact service groups before a deployment. Website, sign-in and remote control can each have different network requirements. The helper can export optional, scoped client rules and diagnose incomplete, stale or conflicting connectivity reports without changing the active exit.
 
 | Task | Where to start | Scope |

@@ -1,5 +1,10 @@
 # Changelog · 版本记录
 
+## 0.5.2 · 2026-12-30
+
+- Add a `routed-api` template for desktop and developer tools. Distinguish the local API router, its saved outbound proxy and a verified forwarded response. Existing HTTPS and remote desktop snapshots keep their original checks. This update changes the offline helper only.
+- 新增本地 API 路由诊断。单独核对本机入口、已保存的出站依赖与实际转发响应。转发失败时保留既定出口。服务端、已有凭据和原有检查格式不变。
+
 ## 0.5.1 · 2026-12-29
 
 - Ship [pathloom-check](compatibility/README.md) alongside the Linux hub. Generate exact, optional rules for remote assistance and regional developer services. Require a separate selection for candidate session endpoints. Exports for the classic HTTPS service reject unsupported protocols.

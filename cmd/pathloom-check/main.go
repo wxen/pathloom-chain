@@ -17,7 +17,7 @@ import (
 
 const usage = `pathloom-check catalog
 pathloom-check export -format mihomo|classic|domains -groups ID[,ID] [-hosts NAME[,NAME]] -allow-local [-confirm-candidates]
-pathloom-check template -access gateway|client -exit local|hub|provider -service https|sunlogin
+pathloom-check template -access gateway|client -exit local|hub|provider -service https|sunlogin|routed-api
 pathloom-check health [-lang en|zh-CN|json] < snapshot.json
 
 Local export sends matching traffic through the local network if installed.

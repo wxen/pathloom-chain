@@ -97,6 +97,18 @@ Send one JSON object of at most 4 KiB. Use `schema` 1, `checked` equal to the **
 
 The observer must already have consent to perform the checks. This package only assesses reported evidence. An open TCP listener alone leaves the result unknown. The data path and management results are independent. `healthy` requires both to pass, `degraded` means the path passed while management could not be verified, `failed` means a path check failed and `unknown` means insufficient evidence. A failed observation does not establish the cause. Human output defaults to English. Use `-lang zh-CN` or `-lang json` for structured bilingual advice. Exit codes are 0 for healthy, 1 for any other assessment and 2 for invalid input or usage.
 
+### Local API routing
+
+Use `bin/pathloom-check template -access gateway -exit local -service routed-api` for a local API router whose intended endpoint uses an approved local exit. Substitute the actual access method and assigned exit. Each [example](examples/router-unavailable.json) is synthetic. The checker does not read another application's settings or make requests.
+
+| Check | Evidence to collect locally |
+| --- | --- |
+| `localRouter` | Confirm the application's configured local endpoint responds and the expected provider is selected. A router health page checks this stage only. |
+| `outbound` | Check application, provider and inherited proxy settings. Verify any explicit next hop belongs to the expected process and is ready. If the approved plan uses the operating system network directly, verify that choice and that no stale override remains. |
+| `forwarded` | Confirm one fresh, authorized request succeeded through that router and reached the intended provider. A successful request made outside the router cannot fill this field. Keep it unknown if the test would require an unapproved request or cost. |
+
+Before moving a proxy to standby, check its saved dependants even if there are no active sockets. Local routing mode and an optional outbound proxy are separate settings. A stale outbound address can cause an HTTP 502 while the local input and network both work. Check for dependencies in other profiles before changing a shared setting. Avoid replaying a user prompt or failing over silently. Record only the three check results, never a raw URL, key, prompt, response body or request log.
+
 ### Manual recovery
 
 1. Keep the selected exit. A failed link can time out. The checker never rotates a provider, falls back to another network, changes a rule or stops a service.

@@ -89,3 +89,22 @@ func TestTemplateHealthAndClock(t *testing.T) {
 		t.Fatal(code, out, err)
 	}
 }
+
+func TestLocalRouterWithoutOutbound(t *testing.T) {
+	raw, e := os.ReadFile("../../compatibility/examples/router-unavailable.json")
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, lang := range []string{"en", "zh-CN", "json"} {
+		code, out, diag := call("health -lang "+lang, string(raw), 1700000000)
+		if code != 1 || diag != "" || !strings.Contains(out, "outbound") || !strings.Contains(out, "forwarded") {
+			t.Fatal(code, out, diag)
+		}
+	}
+	code, body, err := call("template -access gateway -exit local -service routed-api", "", 0)
+	s, decodeErr := compatibility.Decode(strings.NewReader(body))
+	if code != 0 || err != "" || decodeErr != nil || s.Checks["localRouter"] != "unknown" ||
+		s.Checks["outbound"] != "unknown" || s.Checks["forwarded"] != "unknown" {
+		t.Fatal(code, body, err)
+	}
+}

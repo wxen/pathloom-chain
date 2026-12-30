@@ -58,6 +58,49 @@ func TestIndependentManagement(t *testing.T) {
 	}
 }
 
+func TestLocalRouterAndForwardingAreIndependent(t *testing.T) {
+	for _, access := range []string{"client", "gateway"} {
+		for _, exit := range []string{"local", "hub", "provider"} {
+			keys, err := Required(access, exit, "routed-api")
+			if err != nil {
+				t.Fatal(err)
+			}
+			const at = 1700000000
+			now := time.Unix(at, 0)
+			s := Snapshot{Schema: 1, Checked: at, Access: access, Exit: exit, Service: "routed-api", Checks: map[string]string{}}
+			for _, name := range keys {
+				s.Checks[name] = "pass"
+			}
+			for _, key := range []string{"localRouter", "outbound", "forwarded"} {
+				if !slices.Contains(keys, key) {
+					t.Fatal(key)
+				}
+				delete(s.Checks, key)
+				report, e := Assess(s, now)
+				if e != nil || report.Path != "unknown" || report.Control != "pass" || report.RouteAction != "retain" {
+					t.Fatal(key, report, e)
+				}
+				s.Checks[key] = "fail"
+				report, e = Assess(s, now)
+				if e != nil || report.Path != "fail" || report.Control != "pass" || report.RouteAction != "retain" ||
+					len(report.Findings) != 1 || report.Findings[0].Check != key ||
+					report.Findings[0].Advice.EN == "" || report.Findings[0].Advice.ZH == "" {
+					t.Fatal(key, report, e)
+				}
+				s.Checks[key] = "pass"
+			}
+			r, e := Assess(s, now)
+			if e != nil || r.Status != "healthy" || r.RouteAction != "retain" {
+				t.Fatal(r, e)
+			}
+			s.Service = "https"
+			if _, e = Assess(s, now); e != ErrSnapshot {
+				t.Fatal("unrelated evidence accepted")
+			}
+		}
+	}
+}
+
 func TestTCPAndPresenceCannotEstablishHealth(t *testing.T) {
 	s := fixture(t)
 	now := time.Unix(s.Checked, 0)

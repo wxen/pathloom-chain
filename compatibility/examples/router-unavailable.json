@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "checked": 1700000000,
+  "access": "gateway",
+  "exit": "local",
+  "service": "routed-api",
+  "checks": {
+    "device": "pass",
+    "link": "pass",
+    "localRouter": "pass",
+    "outbound": "fail",
+    "gateway": "pass",
+    "carrier": "pass",
+    "daemon": "pass",
+    "dns": "pass",
+    "tcp": "unknown",
+    "tls": "unknown",
+    "response": "unknown",
+    "source": "unknown",
+    "forwarded": "fail",
+    "control": "pass"
+  }
+}

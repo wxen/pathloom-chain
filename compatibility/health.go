@@ -51,6 +51,9 @@ var advice = map[string]Text{
 	"tcp":         {"Check connectivity to the approved test service on the selected path.", "核对指定路径到获准测试服务的连接。"},
 	"tls":         {"Check the certificate, expected server name and clock. Keep certificate verification enabled.", "核对证书、预期服务名称和时钟，保持证书校验开启。"},
 	"response":    {"Check the expected application response at the approved test service. A TCP connection alone is insufficient.", "核对获准测试服务的应用响应。仅 TCP 连通不能确认服务可用。"},
+	"localRouter": {"Check the application's local API router and selected provider. Keep the existing model and credentials.", "核对应用的本地 API 路由和当前供应商，保留模型与原凭据。"},
+	"outbound":    {"Check the router's saved outbound proxy and the approved next hop. A saved dependency can exist with zero open connections. Do not point it at its own input.", "检查路由软件保存的出站代理和获准的下一跳。当前连接数为零也可能仍有依赖。不要把出站指回路由软件自己的入口。"},
+	"forwarded":   {"Verify a fresh response through the intended router. A local health check or a separate provider request cannot confirm forwarding. Do not replay an earlier user request.", "通过指定路由核对一次新请求的响应。本地健康页或单独访问供应商均不能证明转发正常。不要重放原业务请求。"},
 	"source":      {"Verify the observed source against the approved exit at an owner-controlled endpoint. Review the current policy before resuming sensitive work.", "在自有测试端核对来源是否符合既定出口，恢复敏感业务前复核当前策略。"},
 	"login":       {"Check sign-in on the intended client and edition. Website access alone does not confirm login.", "检查目标客户端及版本的实际登录结果。官网可用不能证明登录成功。"},
 	"presence":    {"Confirm the remote device is online and authorized for this operator.", "确认被控设备在线，并已授权当前操作人。"},
@@ -65,10 +68,13 @@ var advice = map[string]Text{
 func Required(access, exit, service string) ([]string, error) {
 	if (access != "gateway" && access != "client") ||
 		(exit != "local" && exit != "hub" && exit != "provider") ||
-		(service != "https" && service != "sunlogin") {
+		(service != "https" && service != "sunlogin" && service != "routed-api") {
 		return nil, ErrSnapshot
 	}
 	keys := []string{"device", "link"}
+	if service == "routed-api" {
+		keys = append(keys, "localRouter", "outbound")
+	}
 	if access == "gateway" {
 		keys = append(keys, "gateway")
 	}
@@ -82,6 +88,9 @@ func Required(access, exit, service string) ([]string, error) {
 	keys = append(keys, "tcp", "tls", "response", "source")
 	if service == "sunlogin" {
 		keys = append(keys, "entitlement", "login", "presence", "session", "transfer")
+	}
+	if service == "routed-api" {
+		keys = append(keys, "forwarded")
 	}
 	return append(keys, "control"), nil
 }
