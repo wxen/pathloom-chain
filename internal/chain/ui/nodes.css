@@ -1,3 +1,4 @@
+@font-face{font-family:"Pathloom Console Han";src:url("/console-han.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;unicode-range:U+3000-303F,U+3400-9FFF,U+FF01-FF60}
 :root {
   color-scheme:light;
   --ink:#182133;
@@ -15,8 +16,8 @@
   --amber:#fff4e0;
   --negative:#ac273b;
   --rose:#fff0f2;
-  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
-  font:14px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --mono:"Pathloom Console Han",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  font:14px/1.55 "Pathloom Console Han",-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
   font-synthesis:none;
   -webkit-font-smoothing:antialiased;
   font-variant-numeric:tabular-nums;

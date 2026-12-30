@@ -12,7 +12,7 @@ const challenge = crypto.randomUUID();
 const responseHeaders = {
   "Cache-Control":"no-store",
   "Referrer-Policy":"no-referrer",
-  "Content-Security-Policy":"default-src 'none'; style-src 'self'; img-src 'self' data:; script-src 'self'; connect-src 'self'; font-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'"
+  "Content-Security-Policy":"default-src 'none'; style-src 'self'; img-src 'self' data:; script-src 'self'; connect-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'"
 };
 
 function fixture(){
@@ -49,7 +49,7 @@ function fixture(){
       return interception.abort();
     }
     const resource={
-      "/":["nodes.html","text/html"],"/nodes":["nodes.html","text/html"],"/nodes.js":["nodes.js","text/javascript"],"/nodes.css":["nodes.css","text/css"],"/mark.svg":["mark.svg","image/svg+xml"]
+      "/":["nodes.html","text/html"],"/nodes":["nodes.html","text/html"],"/nodes.js":["nodes.js","text/javascript"],"/nodes.css":["nodes.css","text/css"],"/mark.svg":["mark.svg","image/svg+xml"],"/console-han.woff2":["console-han.woff2","font/woff2"]
     }[url.pathname];
     if(resource)return interception.fulfill({path:path.join(base,resource[0]),contentType:resource[1]+"; charset=utf-8",headers:responseHeaders});
     const op=url.pathname.replace(/^\/api\/(?:nodes\/)?/,"");

@@ -120,7 +120,7 @@ class Gateway{
 async function checkUI(browser,login,alpha,bravo){
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,
     reducedMotion:"reduce",serviceWorkers:"block",acceptDownloads:false});
-  const reads=new Set(["/","/nodes","/nodes.css","/nodes.js","/mark.svg","/favicon.ico","/lan","/lan.css",
+  const reads=new Set(["/","/nodes","/nodes.css","/console-han.woff2","/nodes.js","/mark.svg","/favicon.ico","/lan","/lan.css",
     "/lan.js","/api/info","/api/session","/api/nodes","/api/lan/sites"]);
   const posts=new Set(["/api/login","/api/logout","/api/lan/state","/api/lan/save","/api/lan/undo","/api/lan/publish"]);
   const actions=[];

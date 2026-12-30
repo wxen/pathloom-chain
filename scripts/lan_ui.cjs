@@ -9,7 +9,7 @@ const base=path.resolve(__dirname,"../internal/chain/ui");
 const origin="https://server.invalid";
 const headers={
   "Cache-Control":"no-store",
-  "Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  "Content-Security-Policy":"default-src 'none'; font-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   "Referrer-Policy":"no-referrer"
 };
 function model(){
@@ -42,11 +42,11 @@ function model(){
     try{
       assert.equal(url.origin,origin);
       assert.equal(url.search,"");
-      const file={"/lan":"lan.html","/lan.js":"lan.js","/lan.css":"lan.css","/mark.svg":"mark.svg"}[name];
+      const file={"/lan":"lan.html","/lan.js":"lan.js","/lan.css":"lan.css","/mark.svg":"mark.svg","/console-han.woff2":"console-han.woff2"}[name];
       if(file){
         assert.equal(req.method(),"GET");
         return intercepted.fulfill({headers,body:fs.readFileSync(path.join(base,file)),contentType:{
-          html:"text/html; charset=utf-8",css:"text/css",js:"text/javascript",svg:"image/svg+xml"
+          html:"text/html; charset=utf-8",css:"text/css",js:"text/javascript",svg:"image/svg+xml",woff2:"font/woff2"
         }[file.split(".")[1]]});
       }
       const action=name.replace("/api/lan/","");

@@ -1,5 +1,7 @@
 # Third-party notices · 第三方许可与声明
 
+[Pathloom Console Han](console-han/README.md) is an embedded subset of Noto Sans CJK. The font is licensed separately under the [SIL Open Font License](console-han/LICENSE).
+
 Ship this directory with the Go source or binaries. The [module inventory](modules.tsv) tracks seven linked Go modules, including `golang.org/x/time/rate` v0.15.0 for per-credential upload and download limits. The [archived Go terms](go/LICENSE) and [patent notice](go/PATENTS) match the corresponding files in that module. Check [SHA256SUMS](SHA256SUMS) and the dependency set before distributing a build.
 
 The optional [Request Proxy SDK](../sdk/request-proxy/README.md) ships as source with its own [npm lockfile](../sdk/request-proxy/package-lock.json). Its two runtime packages are [Undici 7.30.5](https://github.com/nodejs/undici/blob/v7.30.5/LICENSE) and [eventsource-parser 4.1.3](https://github.com/rexxars/eventsource-parser/blob/v4.1.3/LICENSE), both MIT. The [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) is a development dependency for the example and tests. Node packages are installed separately and do not become part of the Go binary. If bundling npm packages, include their applicable license files and notices, including transitive dependencies. Upstream licenses remain in force independently of the [project license](../LICENSE).

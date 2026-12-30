@@ -50,7 +50,7 @@ async function assignedMember(browser,role,key,seed){
   await page.route("**/*",route=>{
     const req=route.request();
     const url=new URL(req.url());
-    const allowed= req.method()==="GET"?["/nodes","/nodes.css","/nodes.js","/mark.svg","/api/info","/api/session","/api/nodes/summary"]:
+    const allowed= req.method()==="GET"?["/nodes","/nodes.css","/console-han.woff2","/nodes.js","/mark.svg","/api/info","/api/session","/api/nodes/summary"]:
       req.method()==="POST"?["/api/login","/api/logout",...(role==="operator"?["/api/nodes/toggle-credential"]:[])]:[];
     if(url.origin!==origin||url.search||url.hash||url.username||url.password||!allowed.includes(url.pathname)){
       stats.external++;
@@ -337,7 +337,7 @@ async function main(){
       const request=route.request();
       const url=new URL(request.url());
       const writable=request.method()==="POST"&&allowed.test(url.pathname);
-      const readable=request.method()==="GET"&&["/","/nodes.css","/nodes.js","/mark.svg","/api/info","/api/nodes","/api/access","/api/session"].includes(url.pathname);
+      const readable=request.method()==="GET"&&["/","/nodes.css","/console-han.woff2","/nodes.js","/mark.svg","/api/info","/api/nodes","/api/access","/api/session"].includes(url.pathname);
       if(url.origin!==origin||url.search||url.hash||url.username||url.password||(!writable&&!readable)){
         stats.external++;
         return route.abort();

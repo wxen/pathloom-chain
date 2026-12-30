@@ -1,7 +1,8 @@
+@font-face{font-family:"Pathloom Console Han";src:url("/console-han.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;unicode-range:U+3000-303F,U+3400-9FFF,U+FF01-FF60}
 :root{
   color-scheme:light;--ink:#192436;--muted:#596a80;--line:#dde4ed;--soft:#f3f6f9;
   --blue:#125dd6;--tint:#eaf2ff;--green:#08715a;--amber:#874d00;--pad:17px;
-  background:#f6f7fa;color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  background:#f6f7fa;color:var(--ink);font:14px/1.5 "Pathloom Console Han",-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
   font-synthesis:none;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased
 }
 *{box-sizing:border-box;min-width:0}

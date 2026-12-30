@@ -8,7 +8,7 @@ const base=path.resolve(__dirname,"../internal/chain/ui");
 const headers={
   "Cache-Control":"no-store",
   "Referrer-Policy":"no-referrer",
-  "Content-Security-Policy":"default-src 'none'; style-src 'self'; img-src 'self' data:; script-src 'self'; connect-src 'self'; font-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'"
+  "Content-Security-Policy":"default-src 'none'; style-src 'self'; img-src 'self' data:; script-src 'self'; connect-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'"
 };
 const stats={checks:0,roles:0,screenChecks:0,writes:0,clientErrors:0};
 const image="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
@@ -32,7 +32,7 @@ function fixture(role,options={}){
   model.route=async route=>{
     const request=route.request(),url=new URL(request.url());
     const resource={"/nodes":["nodes.html","text/html"],"/nodes.js":["nodes.js","text/javascript"],
-      "/nodes.css":["nodes.css","text/css"],"/mark.svg":["mark.svg","image/svg+xml"]}[url.pathname];
+      "/nodes.css":["nodes.css","text/css"],"/mark.svg":["mark.svg","image/svg+xml"],"/console-han.woff2":["console-han.woff2","font/woff2"]}[url.pathname];
     if(url.origin!==origin||url.username||url.password||url.hash||url.search){
       model.errors.push("unapproved location");return route.abort();
     }

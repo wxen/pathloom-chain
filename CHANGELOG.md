@@ -1,5 +1,10 @@
 # Changelog · 版本记录
 
+## 0.6.1 · 2026-12-30
+
+- Serve a small console-only set of Simplified Chinese glyphs from the existing HTTPS origin. This improves legibility on WebKit installations without the expected CJK fonts. See [font provenance and license](third_party/console-han/README.md). Login credentials, policies, account assignments and protocol formats remain unchanged.
+- 控制台从本域加载中文界面所需的开源字形。修复部分 iOS WebKit 环境下文字显示为方框的问题。未引入外部字体请求。
+
 ## 0.6.0 · 2026-12-30
 
 - Add optional viewer and operator identities, independent MFA, explicit credential scopes, owner-only administration and mobile controls. Existing owners keep their credentials. Member access changes invalidate that member's sessions.

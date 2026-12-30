@@ -226,7 +226,7 @@ func safeHeaders(h http.Header) {
 	h.Set("Cache-Control", "no-store")
 }
 
-var staticPaths = map[string]string{"/": "index.html", "/panel.css": "panel.css", "/panel.js": "panel.js", "/mark.svg": "mark.svg", "/measure": "measure.html", "/measure.js": "measure.js"}
+var staticPaths = map[string]string{"/console-han.woff2": "console-han.woff2", "/": "index.html", "/panel.css": "panel.css", "/panel.js": "panel.js", "/mark.svg": "mark.svg", "/measure": "measure.html", "/measure.js": "measure.js"}
 
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
@@ -290,7 +290,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, 404, errCatalog)
 			return
 		}
-		h.Set("Content-Type", map[string]string{"index.html": "text/html; charset=utf-8", "panel.css": "text/css; charset=utf-8", "panel.js": "text/javascript; charset=utf-8", "mark.svg": "image/svg+xml", "measure.html": "text/html; charset=utf-8", "measure.js": "text/javascript; charset=utf-8"}[filename])
+		h.Set("Content-Type", map[string]string{"console-han.woff2": "font/woff2", "index.html": "text/html; charset=utf-8", "panel.css": "text/css; charset=utf-8", "panel.js": "text/javascript; charset=utf-8", "mark.svg": "image/svg+xml", "measure.html": "text/html; charset=utf-8", "measure.js": "text/javascript; charset=utf-8"}[filename])
 		w.WriteHeader(200)
 		if r.Method == "GET" {
 			_, _ = w.Write(raw)
