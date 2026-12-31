@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/wxen/pathloom-chain/internal/policy"
+	"github.com/wxen/pathloom-chain/internal/upstream"
 )
 
 type streamStats struct {
@@ -209,7 +210,7 @@ func (a *App) openWeb(ctx context.Context, d *database, t routeTicket) (net.Conn
 	// device credentials received from the local client to the upstream.
 	req := &http.Request{Method: "CONNECT", Host: authority, URL: &url.URL{Opaque: authority}, Header: make(http.Header)}
 	req.Header.Set("Proxy-Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(id+":"+pass)))
-	req.Header.Set("User-Agent", "Pathloom-Chain/1")
+	req.Header.Set("User-Agent", upstream.BrowserUserAgent)
 	if e = req.Write(conn); e != nil {
 		return nil, errOffline
 	}

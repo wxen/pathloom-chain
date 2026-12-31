@@ -119,7 +119,7 @@ func newCheckFixture(t *testing.T, ip bool) *checkFixture {
 			authority := netip.AddrPortFrom(approvedIP, 443).String()
 			if e != nil || req.Method != "CONNECT" || req.RequestURI != authority || req.Host != authority ||
 				req.Proto != "HTTP/1.1" || req.ContentLength != 0 || len(req.Header) != 1 ||
-				req.Header.Get("User-Agent") != "Pathloom-Chain/1" {
+				req.Header.Get("User-Agent") != BrowserUserAgent {
 				t.Error("unexpected proxy request or credentials")
 				return
 			}
@@ -138,7 +138,8 @@ func newCheckFixture(t *testing.T, ip bool) *checkFixture {
 			}
 			get, e := http.ReadRequest(bufio.NewReader(target))
 			if e != nil || get.Method != "GET" || get.RequestURI != "/healthz" || get.Host != ownerFixture ||
-				get.Proto != "HTTP/1.1" || get.ContentLength != 0 || !get.Close || get.Header.Get("Accept") != "application/json" {
+				get.Proto != "HTTP/1.1" || get.ContentLength != 0 || !get.Close || get.Header.Get("Accept") != "application/json" ||
+				get.Header.Get("User-Agent") != BrowserUserAgent {
 				t.Error("unexpected service request")
 				return
 			}

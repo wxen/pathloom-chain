@@ -146,7 +146,7 @@ func (sc ownServiceCheck) check(ctx context.Context, cfg Config, ipMode, acknowl
 	authority := netip.AddrPortFrom(target, 443).String()
 	connect := &http.Request{
 		Method: http.MethodConnect, Host: authority, URL: &url.URL{Opaque: authority},
-		Header: http.Header{"User-Agent": {"Pathloom-Chain/1"}},
+		Header: http.Header{"User-Agent": {BrowserUserAgent}},
 	}
 	if err = connect.Write(channel); err != nil {
 		return classify(ctx, err, ErrUnavailable)
@@ -169,7 +169,7 @@ func (sc ownServiceCheck) check(ctx context.Context, cfg Config, ipMode, acknowl
 	}
 	get := &http.Request{
 		Method: http.MethodGet, Host: owner, URL: &url.URL{Scheme: "https", Host: owner, Path: "/healthz"},
-		Header: http.Header{"Accept": {"application/json"}, "User-Agent": {"Pathloom-Chain/1"}}, Close: true,
+		Header: http.Header{"Accept": {"application/json"}, "User-Agent": {BrowserUserAgent}}, Close: true,
 	}
 	if err = get.Write(service); err != nil {
 		return classify(ctx, err, ErrUnavailable)

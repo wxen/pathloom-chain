@@ -127,7 +127,7 @@ func (tr ipTransport) open(ctx context.Context, provider string, endpoint netip.
 	authority := netip.AddrPortFrom(target, 443).String()
 	req := &http.Request{
 		Method: http.MethodConnect, Host: authority, URL: &url.URL{Opaque: authority},
-		Header: http.Header{"User-Agent": {"Pathloom-Chain/1"}},
+		Header: http.Header{"User-Agent": {BrowserUserAgent}},
 	}
 	if err = req.Write(conn); err != nil {
 		return nil, classify(ctx, err, ErrUnavailable)

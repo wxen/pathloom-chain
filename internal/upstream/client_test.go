@@ -177,7 +177,7 @@ func TestTLSConnectAndBufferedPayload(t *testing.T) {
 				t.Fatal("bad CONNECT authority")
 			}
 			want := "Basic " + base64.StdEncoding.EncodeToString([]byte(creds.Username+":"+creds.Password))
-			if len(req.Header) != 2 || req.Header.Get("User-Agent") != "Pathloom-Chain/1" ||
+			if len(req.Header) != 2 || req.Header.Get("User-Agent") != BrowserUserAgent ||
 				req.Header.Get("Proxy-Authorization") != want {
 				t.Fatal("unexpected request metadata")
 			}

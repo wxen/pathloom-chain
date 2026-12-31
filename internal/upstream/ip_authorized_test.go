@@ -131,7 +131,7 @@ func ipFixture(t *testing.T, target netip.Addr, action pipeAction) ipTransport {
 			expected := netip.AddrPortFrom(target, 443).String()
 			if e != nil || req.Method != "CONNECT" || req.Proto != "HTTP/1.1" || req.Host != expected || req.RequestURI != expected ||
 				req.URL.User != nil || req.ContentLength != 0 || len(req.TransferEncoding) != 0 || reader.Buffered() != 0 ||
-				len(req.Header) != 1 || req.Header.Get("User-Agent") != "Pathloom-Chain/1" {
+				len(req.Header) != 1 || req.Header.Get("User-Agent") != BrowserUserAgent {
 				t.Error("unexpected method, destination, metadata or authentication header")
 				return
 			}

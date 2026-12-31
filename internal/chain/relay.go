@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wxen/pathloom-chain/internal/policy"
+	"github.com/wxen/pathloom-chain/internal/upstream"
 )
 
 type readInput struct {
@@ -67,7 +68,7 @@ func (a *App) readOrigin(ctx context.Context, o Origin) ([]byte, error) {
 	if e != nil {
 		return nil, errOffline
 	}
-	r.Header.Set("User-Agent", "Pathloom-Chain/1")
+	r.Header.Set("User-Agent", upstream.BrowserUserAgent)
 	resp, e := a.client.Do(r)
 	if e != nil {
 		return nil, errOffline
@@ -96,7 +97,7 @@ func (a *App) rpc(ctx context.Context, p Peer, path, secret string, input any) (
 		return out, errOffline
 	}
 	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("User-Agent", "Pathloom-Chain/1")
+	r.Header.Set("User-Agent", upstream.BrowserUserAgent)
 	if secret != "" {
 		r.Header.Set("Authorization", "Bearer "+secret)
 	}

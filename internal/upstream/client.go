@@ -157,7 +157,7 @@ func (tr transport) open(ctx context.Context, cfg Config, creds Credentials, tar
 	// administrator headers, original URL, domain, cookies or other metadata.
 	authority := netip.AddrPortFrom(target, 443).String()
 	req := &http.Request{Method: http.MethodConnect, URL: &url.URL{Opaque: authority}, Host: authority, Header: make(http.Header)}
-	req.Header.Set("User-Agent", "Pathloom-Chain/1")
+	req.Header.Set("User-Agent", BrowserUserAgent)
 	if creds.Username != "" {
 		auth := base64.StdEncoding.EncodeToString([]byte(creds.Username + ":" + creds.Password))
 		req.Header.Set("Proxy-Authorization", "Basic "+auth)

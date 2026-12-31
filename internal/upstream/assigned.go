@@ -20,7 +20,7 @@ func ConnectAssigned(ctx context.Context, conn net.Conn, provider string, creden
 	}
 	authority := target.String()
 	request := &http.Request{Method: http.MethodConnect, Host: authority, URL: &url.URL{Opaque: authority}, Header: make(http.Header)}
-	request.Header.Set("User-Agent", "Pathloom-Chain/1")
+	request.Header.Set("User-Agent", BrowserUserAgent)
 	if credentials.Username != "" {
 		protected, ok := conn.(*tls.Conn)
 		if !ok || len(protected.ConnectionState().VerifiedChains) == 0 {
