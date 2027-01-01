@@ -232,6 +232,36 @@ async function verify(page,model){
   await use("delete-upstream","fixture-alt");
   await submit();
   assert.equal(model.state.upstreams.length,2);
+  await use("new-upstream");
+  await enter("upstream-id","static-isp");
+  await enter("upstream-label","Assigned ISP");
+  await choose("transport","ip");
+  await choose("provider","oxylabs");
+  assert.equal(await byID("transport").inputValue(),"tls");
+  assert.equal(await locator('#transport option[value="ip"]').isDisabled(),true);
+  assert.equal(await locator('#transport option[value="socks5"]').isDisabled(),true);
+  assert.equal(await byID("fixed-isp-hint").isVisible(),true);
+  await width(390);
+  await screen("fixed ISP");
+  const preISP=model.writes();
+  for(const address of ["https://disp.oxylabs.io:8000","http://isp.oxylabs.io:8001","https://disp.oxylabs.io.example.org:8001"]){
+    await enter("endpoint",address);
+    await submit();
+    assert.equal(model.writes(),preISP);
+  }
+  await enter("endpoint","https://disp.oxylabs.io:8001");
+  await submit();
+  assert.equal(model.writes(),preISP+1);
+  assert.deepEqual(model.captured.upstream,{username:false,password:false,metadata:false});
+  model.state.upstreams.find(x=>x.id==="static-isp").provider="generic";
+  await width(1310);
+  await use("edit-upstream","static-isp");
+  assert.equal(await byID("provider").inputValue(),"oxylabs");
+  assert.equal(await byID("endpoint").inputValue(),"https://disp.oxylabs.io:8001");
+  await submit();
+  await use("delete-upstream","static-isp");
+  await submit();
+  assert.equal(model.state.upstreams.length,2);
   await navigate("policies");
   await use("new-policy");
   await enter("policy-name","Demo routing");

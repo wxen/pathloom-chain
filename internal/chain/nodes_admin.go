@@ -206,7 +206,11 @@ func (service *nodeService) admin(op string, input nodeCommand) (map[string]any,
 		identifier := input.ID
 		switch op {
 		case "upstream":
-			item := &nodeExit{exitFields: exitFields{ID: identifier, Label: input.Label, Provider: input.Provider, Transport: input.Transport, Endpoint: input.Endpoint, MetadataAccepted: input.MetadataAccepted, Enabled: input.Enabled}, Username: input.Username, Password: input.Password}
+			provider, err := assignedProvider(input.Provider, input.Transport, input.Endpoint)
+			if err != nil {
+				return "", err
+			}
+			item := &nodeExit{exitFields: exitFields{ID: identifier, Label: input.Label, Provider: provider, Transport: input.Transport, Endpoint: input.Endpoint, MetadataAccepted: input.MetadataAccepted, Enabled: input.Enabled}, Username: input.Username, Password: input.Password}
 			if err := checkNodeExit(*item); err != nil {
 				return "", err
 			}

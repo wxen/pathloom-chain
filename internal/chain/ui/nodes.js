@@ -523,7 +523,14 @@ function checkResult(record){
   if(!record?.checked)return `<span class="quiet">${translate("Not checked","未检测")}</span>`;
   return `${record.healthy?tag(`${Number(record.latencyMs)||0} ms`,"good"):tag(translate("Failed","检测失败"),"bad")}${sub(dateTime(record.checked))}`;
 }
-const providerNames=()=>[["proxy-seller","Proxy-Seller"],["webshare","Webshare"],["generic",translate("Other provider","其他服务商")]];
+const providerNames=()=>[["proxy-seller","Proxy-Seller"],["webshare","Webshare"],["oxylabs","Oxylabs ISP"],["generic",translate("Other provider","其他服务商")]];
+function oxylabsPort(endpoint){
+  const match=/^https:\/\/(?:d?isp)\.oxylabs\.io:([1-9][0-9]{3,4})$/.exec(endpoint);
+  return !!match&&Number(match[1])>=8001&&Number(match[1])<=65535;
+}
+function editorProvider(item){
+  return item?.provider==="generic"&&item.transport==="tls"&&oxylabsPort(item.endpoint)?"oxylabs":item?.provider||"proxy-seller";
+}
 const transportNames=()=>[["tls",translate("HTTPS proxy · TLS","HTTPS 代理 · TLS")],
   ["ip",translate("HTTP proxy · IP allowlist","HTTP 代理 · IP 授权")],["socks5",translate("SOCKS5 · IP allowlist","SOCKS5 · IP 授权")]];
 const providerName=id=>providerNames().find(([value])=>value===id)?.[1]||id;
@@ -570,7 +577,7 @@ function exitRows(compact=false){
     ${state.upstreams.map(item=>{
       const source=item.inherited?translate("From deployment","继承自部署"):item.overridden?translate("Local override","面板已覆盖"):translate("Custom","自行添加");
       return `<div class="record upstream ${compact?"compact":""}" data-exit="${escapeHTML(item.id)}">
-        ${identity("upstreams",item.label,`${providerName(item.provider)} · ${item.id}`)}
+        ${identity("upstreams",item.label,`${providerName(editorProvider(item))} · ${item.id}`)}
         <div>${exitStatus(item)}${sub(transportName(item.transport))}
           ${compact?"":sub(`${source}${item.authenticated?translate(" · Password set"," · 已设密码"):""}`)}</div>
         <div data-check="${escapeHTML(item.id)}">${checkResult(item)}</div>
@@ -606,10 +613,11 @@ function editUpstream(item){
     <div class="grid">${field("upstream-label",translate("Display name","显示名称"),item?.label,'required maxlength="64"')}
       ${field("upstream-id",translate("Exit ID","出口 ID"),item?.id,`required maxlength="32" spellcheck="false" autocapitalize="none" pattern="[a-z][a-z0-9\\-]{0,31}" ${item?"readonly":""}`)}
     </div><div class="grid">
-      ${dropdown("provider",translate("Provider","服务商"),providerNames(),item?.provider||"proxy-seller")}
+      ${dropdown("provider",translate("Provider","服务商"),providerNames(),editorProvider(item))}
       ${dropdown("transport",translate("Transport","传输方式"),transportNames(),item?.transport||"tls")}
     </div>
     ${field("endpoint",translate("Proxy endpoint","代理入口"),item?.endpoint,'required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="267"')}
+    <div id="fixed-isp-hint" hidden>${note(translate("Use the assigned HTTPS host and fixed port from your Oxylabs proxy list. Port 8000 rotates. Leave both credential fields empty for IP authorization.","请使用 Oxylabs 列表中分配的 HTTPS 入口和固定端口。8000 会更换 IP。使用 IP 授权时，请将用户名与密码留空。"))}</div>
     <div class="stack" id="upstream-tls">
       <div class="grid">
         ${field("upstream-user",translate("Username (optional)","用户名（可选）"),"",'maxlength="256" autocomplete="off" autocapitalize="none" spellcheck="false"')}
@@ -627,6 +635,11 @@ function editUpstream(item){
       if(username.startsWith(" ")||username.endsWith(" ")||!!username!==!!password)throw new Feedback(translate("Enter both a username and a password, or leave both blank.","请同时填写用户名与密码，或同时留空。"));
       const endpoint=element("endpoint").value.trim();
       if(endpoint.includes("@")||endpoint.includes("?")||endpoint.includes("#"))throw new Feedback(translate("Put credentials in the separate fields. Remove account details, queries and fragments from the endpoint.","凭据请分开填写，入口中不能含账号、查询或片段。"));
+      const selected=element("provider").value;
+      const knownISP=/^https?:\/\/d?isp\.oxylabs\.io\.?(?:[:/]|$)/i.test(endpoint);
+      if((selected==="oxylabs"||(selected==="generic"&&knownISP))&&(!tls||!oxylabsPort(endpoint))){
+        throw new Feedback(translate("Enter the assigned HTTPS address on disp.oxylabs.io or isp.oxylabs.io with its fixed port. Port 8000 rotates.","请输入 disp.oxylabs.io 或 isp.oxylabs.io 的 HTTPS 地址及分配的固定端口。8000 会更换 IP。"));
+      }
       const id=element("upstream-id").value.trim();
       if(!item&&(byID(state.upstreams,id)||["direct","deny","reject"].includes(id)))throw new Feedback(translate("Choose a unique exit ID.","请使用唯一的出口 ID。"));
       element("upstream-password").value="";
@@ -635,11 +648,13 @@ function editUpstream(item){
         enabled:element("upstream-enabled").checked},()=>{},saved());
     },{wider:true,focus:"upstream-label"});
   function inputs(){
-    const generic=element("provider").value==="generic";
-    if(generic)element("transport").value="tls";
-    for(const option of element("transport").options)option.disabled=generic&&option.value!=="tls";
+    const isp=element("provider").value==="oxylabs";
+    const tlsOnly=element("provider").value==="generic"||isp;
+    element("fixed-isp-hint").hidden=!isp;
+    if(tlsOnly)element("transport").value="tls";
+    for(const option of element("transport").options)option.disabled=tlsOnly&&option.value!=="tls";
     const tls=element("transport").value==="tls";
-    element("endpoint").placeholder=tls?"https://proxy.example.com:443":"203.0.113.20:8080";
+    element("endpoint").placeholder=isp?"https://disp.oxylabs.io:8001":tls?"https://proxy.example.com:443":"203.0.113.20:8080";
     element("upstream-tls").hidden=!tls;
     element("upstream-plain").hidden=tls;
     element("metadata").required=!tls;

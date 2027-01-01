@@ -1,6 +1,6 @@
 # Pathloom 服务器节点管理
 
-[English](nodes.md) · [中文首页](../README.zh-CN.md) · [安全与恢复](../SECURITY.md) · [Request Proxy 客户端](../sdk/request-proxy/README.zh-CN.md)
+[English](nodes.md) · [中文首页](../README.zh-CN.md) · [安全与恢复](../SECURITY.md) · [Request Proxy 客户端](../sdk/request-proxy/README.zh-CN.md) · [Oxylabs 固定 ISP](oxylabs.zh-CN.md)
 
 0.5.0 可以在服务器独立运行节点管理。安装客户端的电脑、手机和单个 API 或 MCP 集成都可单独接入，无需另购本地网关。只使用自有或明确获准的目的地和服务。请先核对上游产品的允许范围。未经权利人书面许可，不得使用本项目向第三方提供网络服务。
 

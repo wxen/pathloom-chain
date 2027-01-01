@@ -144,6 +144,32 @@ async function exercise(page,ca){
   await byID("upstream-enabled").check();
   await submit();
   assert.equal((await snapshot()).upstreams.filter(item=>item.authenticated).length,1);
+  // Local fixture only. Saving a disabled preset never sends a probe.
+  phase="fixed ISP preset";
+  await use("new-upstream");
+  await fill("upstream-id","fixed-isp");
+  await fill("upstream-label","Assigned fixture");
+  await select("provider","oxylabs");
+  await fill("endpoint","https://disp.oxylabs.io:8000");
+  const beforeInvalid=stats.posts;
+  await submit();
+  assert.equal(stats.posts,beforeInvalid);
+  assert.equal(await byID("fixed-isp-hint").isVisible(),true);
+  await fill("endpoint","https://disp.oxylabs.io:8001");
+  await submit();
+  const isp=(await snapshot()).upstreams.find(row=>row.id==="fixed-isp");
+  assert.equal(isp.provider,"generic");
+  assert.equal(isp.transport,"tls");
+  assert.equal(isp.enabled,false);
+  assert.equal(isp.authenticated,false);
+  await use("edit-upstream","fixed-isp");
+  assert.equal(await byID("provider").inputValue(),"oxylabs");
+  assert.equal(await byID("endpoint").inputValue(),"https://disp.oxylabs.io:8001");
+  await close();
+  await use("delete-upstream","fixed-isp");
+  await submit();
+  assert.equal((await snapshot()).upstreams.some(row=>row.id==="fixed-isp"),false);
+  stats.fixedISP=true;
   phase="policies";
   await use("to-policies");
   for(const [name,id] of [["Primary","direct"],["Archive","sample"],["备用出口","fixture"]]){
@@ -332,7 +358,7 @@ async function main(){
     page.setDefaultTimeout(5000);
     page.on("pageerror",()=>{stats.errors++;});
     page.on("console",message=>{if(message.type()==="error"&&!message.text().includes("Failed to load resource"))stats.errors++;});
-    const allowed=/^\/api\/(?:login|logout|access\/(?:create|update|revoke)|nodes\/(?:parse|preview|upstream|toggle-upstream|credential|toggle-credential|policy|undo-policy|export|subscription|unsubscribe|revoke|rotate))$/;
+    const allowed=/^\/api\/(?:login|logout|access\/(?:create|update|revoke)|nodes\/(?:parse|preview|upstream|toggle-upstream|delete-upstream|credential|toggle-credential|policy|undo-policy|export|subscription|unsubscribe|revoke|rotate))$/;
     await page.route("**/*",route=>{
       const request=route.request();
       const url=new URL(request.url());

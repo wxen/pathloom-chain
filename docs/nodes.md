@@ -1,6 +1,6 @@
 # Operating a Pathloom node hub
 
-[简体中文](nodes.zh-CN.md) · [Project overview](../README.md) · [Security and recovery](../SECURITY.md) · [Request Proxy](../sdk/request-proxy/README.md)
+[简体中文](nodes.zh-CN.md) · [Project overview](../README.md) · [Security and recovery](../SECURITY.md) · [Request Proxy](../sdk/request-proxy/README.md) · [Fixed Oxylabs ISP](oxylabs.md)
 
 The 0.5.0 node manager routes traffic explicitly submitted by a device or application. It runs on the hub and works without a physical switch or separate site controller. Use only your own or expressly authorized systems and destinations. Check your upstream agreement before issuing credentials. The project license requires prior written permission to provide a network service to third parties.
 
