@@ -210,7 +210,9 @@ async function request(path,body){
   }
   if(current!==epoch)throw new Feedback(translate("Session ended.","会话已结束。"));
   if(response.status===401){
-    if(path==="login")throw new Feedback(translate("Check your console key and the current code.","请检查控制台密钥和动态验证码。"));
+    if(path==="login")throw new Feedback(translate(
+      `Check the key and authenticator for ${location.host}. Each code works once. Wait for a new code if you just signed in.`,
+      `请使用 ${location.host} 对应的管理密钥和动态验证码。每个验证码只能使用一次。如已登录过，请使用下一个验证码。`));
     showLogin();
     throw new Feedback(translate("Sign in to continue.","请登录后继续。"));
   }
@@ -248,6 +250,9 @@ function translateShell(){
   document.title=translate("Pathloom · Node manager","Pathloom · 节点管理");
   element("login-title").textContent=translate("Server sign in","登录服务器");
   element("login-host").textContent=location.host;
+  element("pair-hint").textContent=info?.requireOTP===false?"":translate(
+    "Use this server’s key and a fresh six-digit code from its authenticator entry.",
+    "请使用本站的管理密钥和验证器中对应本站的六位动态码。");
   element("key-label").textContent=translate("Console key","控制台密钥");
   element("otp-label").textContent=translate("Authenticator code","动态验证码");
   element("login-submit").textContent=translate("Sign in","登录");
@@ -1694,11 +1699,17 @@ function dispatch(action,id){
       element("secret-status").textContent=translate("Check your private downloads. If the file is missing, use Copy instead.","请在私有下载目录核对文件。如果没有收到文件，请使用复制。");
   }
 }
+function cleanOTP(input){
+  const value=input.value.normalize("NFKC").replace(/[ \t\u00a0\u202f-]/g,"");
+  if(/^[0-9]{0,6}$/.test(value))input.value=value;
+}
+element("login-otp").addEventListener("input",event=>cleanOTP(event.currentTarget));
 element("login").addEventListener("submit",event=>{
   event.preventDefault();
   run(element("login-submit"),async()=>{
     element("login-error").textContent="";
     const key=element("login-key").value.trim();
+    cleanOTP(element("login-otp"));
     const otp=element("login-otp").value.trim();
     element("login").reset();
     await request("login",{key,otp});

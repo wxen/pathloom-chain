@@ -1,129 +1,71 @@
 # Pathloom Chain
 
-[English](README.md) · [节点上手指南](docs/nodes.zh-CN.md) · [单请求代理 SDK](sdk/request-proxy/README.zh-CN.md) · [安全与恢复](SECURITY.md)
+[English](README.md) · [下载 0.7.0](https://github.com/wxen/pathloom-chain/releases/tag/v0.7.0) · [部署](docs/nodes.zh-CN.md) · [开发者接入](#开发者接入) · [授权方案](LICENSING.md)
 
-Pathloom Chain 是个人和组织内部非商业使用的自托管网络管理工具。服务器可以单独运行，无需另购网关。用户可以为各台设备和每个 API 或 MCP 集成分别签发凭据，在服务器统一调整策略。经典站点功能继续保留。
+**为每台设备和每个应用独立分配网络策略。** 在 Linux 服务器上管理可编辑规则、出口、授权、订阅和用量。每份凭据可独立设置有效期、带宽、并发和流量上限。只有一台电脑或手机，也能直接使用服务器。
 
-## 离线诊断与分流兼容
+![桌面控制台中的节点式策略编辑器](docs/screens/policy-desktop-zh.png)
 
-0.6.1 包含[本域中文字形](third_party/console-han/README.md)，改进部分 iOS 环境的中文显示，无需第三方字体服务。
+## 在手机上管理
 
-**0.6.0 新增** [成员与角色授权](docs/access.zh-CN.md)和[手机端网关管理](docs/lan.zh-CN.md)。电脑和手机均可通过自有域名登录。只有所有者可以管理完整策略和接入的家庭网关。公开版本含通用接口，实际端口接管仍需配套的本地适配器。
+访问自己的 HTTPS 域名下的 `/nodes`。使用对应服务器的管理员密钥和验证器当期六位码登录，每个动态码只能使用一次。打开 `/lan` 查看已登记的局域网。家庭网关主动向外连接，家中无需开放管理端口。发布前可以在手机上核对端口、规则差异和版本。
 
-**使用本地 API 路由时**，即使本机代理没有活动连接，退出前也要检查应用保存的出站设置。0.5.2 新增[本地 API 路由检查](compatibility/README.zh-CN.md#本地-api-路由)。
+<p align="center">
+  <img src="docs/screens/overview-phone-zh.png" width="31%" alt="手机端节点用量和出口概览">
+  <img src="docs/screens/lan-phone-zh.png" width="31%" alt="手机端局域网网关与活动端口">
+  <img src="docs/screens/lan-review-phone-zh.png" width="31%" alt="发布前复核多端口变更">
+</p>
 
-在断网之前保留[离线检查和分流指南](compatibility/README.zh-CN.md)。运行 `make build` 后，可用 `bin/pathloom-check catalog` 查看精确主机和协议。官网、登录、设备在线和真实会话分别验收。用户可以独立选择一组或多组服务，导出客户端规则。诊断结果区分控制面与传输路径，报告失效或证据不足时也会保留用户当前选择。
+*采用合成数据，手机视口为 393 × 852 CSS 像素。[更多中英文界面](docs/screens/README.md)。*
 
-## 0.5.0 的节点管理
+## 选择使用范围
 
-在已有的单域名、双因素认证 Web 服务器中按[节点启用与备份说明](docs/nodes.zh-CN.md)配置 `nodes`，并为加密状态准备独立密钥。未配置时原有入口保持原样。新界面默认英文，登录页或侧栏可以切换简体中文。
-
-![节点管理控制台中的可编辑分流策略，使用合成示例](docs/nodes-zh-CN.png)
-
-| 需求 | 入口 | 关键行为 |
+| 需求 | 使用入口 | 配置要点 |
 | --- | --- | --- |
-| 维护出口和策略 | 启用节点的服务器 `/` 或 `/nodes` | 在“网络出口”登记获准的入口，在“分流策略”用节点图或文本编辑。手动检测不触发改道 |
-| 让电脑或手机使用服务器 | “访问凭据”选择设备，在“配置交付”导出 | Trojan over TLS，独立 TCP 监听端口，示例为 8443。可导出 Clash Verge Rev / Mihomo、Shadowrocket 配置和纯节点订阅 |
-| 为一个模型或远程 MCP 配置代理 | 签发 API / MCP 凭据，导出 HTTPS 代理地址 | 通过 HTTPS 入口的 HTTP/1.1 CONNECT 连接。可将该地址交给 [Request Proxy](sdk/request-proxy/README.zh-CN.md) 的可选 `proxy` 字段，业务密钥独立保存 |
-| 继续使用原有站点与端口授权 | 已启用节点时访问 `/classic`，否则访问 `/` | 保留设备配对、受限服务读取、应用授权和原有 API |
+| 只让某个 API 或远程 MCP 使用指定线路 | [请求代理 SDK](sdk/request-proxy/README.zh-CN.md) | 单独填写 HTTPS 代理 URL，与业务密钥分离 |
+| 电脑或手机接入 | [设备授权](docs/nodes.zh-CN.md) | 每台设备单独签发，导出 Mihomo、Shadowrocket 或节点列表 |
+| 管理多种出口 | [网络出口](docs/upstreams.md) · [固定 ISP](docs/oxylabs.zh-CN.md) | 可选择服务器直出、Proxy-Seller、Webshare、Oxylabs 或其他支持的 HTTPS 服务 |
+| 设备使用固定公网 IPv4 | [Pathloom IPv4](ipv4/README.zh-CN.md) | 通过 WireGuard 使用服务器地址。若要每台设备独占公网地址，需要供应商实际分配更多 IP |
+| 限时发布自己的服务 | [网关说明](ipv4/GATEWAY.zh-CN.md) | 先批准设备、协议、端口和来源，再明确开放时段。默认关闭 |
+| 使用现有有线网络 | [Pathloom Guard](https://github.com/wxen/pathloom-guard) · [远程管理](docs/lan.zh-CN.md) | 先配对本地控制台，再登记策略。保存草案后另行发布 |
 
-**范围须分开审核。** 节点凭据使用独立策略。经典的 `web.domains`、端口策略和应用固定选择不约束新节点。仅需指定目标时，使用明确允许的规则和末条 `MATCH,REJECT`。对设备分发配置前，先在保留原配置的前提下验证设备的 DNS、UDP、局域网例外与其他业务。默认选择固定出口。不可用时当前连接可能失败，服务器不会擅自改用其他路径。
+## 下载及部署
 
-订阅链接和客户端配置含可用秘密。链接过期或撤销只能阻止再次下载。若旧副本也要失效，应暂停或销毁对应凭据，或更换密钥。程序不附带供应商账号或预置凭据，也不改变设备的系统网络设置。只有被交给 Chain 的连接受其管理。
-
-## 经典站点和受限服务
-
-Pathloom Chain 为个人和非商业内部团队提供一套自托管网络控制台。站点管理员决定哪些请求留在本地、哪些交给已绑定的服务器。服务器管理员管理授权、额度和指定的网络出口。两端分别检查各自的规则。
-
-**0.4 功能** [受限上游与应用固定出口](docs/upstreams.md)、[手机单次导入](docs/web.md)和[网关状态摘要](docs/gateway.md)。正在运行 0.3 的实例，请从[升级与回退](docs/upgrade.md)开始，保留原状态。
-
-> 只有明确交给 Chain 的服务读取和应用连接受这些策略管理。端口是管理员登记的逻辑位置，不能证明某个连接来自特定网口。Chain 不会写入交换机、修改主机默认路由或接管普通应用。选定的路径失败时，Chain 不会自动换出口。
-
-![使用合成站点和规则的控制台示例](docs/console.png)
-
-*界面示意。可用功能取决于运行角色、部署配置和当前授权。*
-
-### 经典功能选择
-
-| 我希望 | 如何使用 | 需要知道 |
-| --- | --- | --- |
-| 只读取一个自有服务的状态 | 为本机套接字登记固定服务，在允许的位置执行 `fetch` | 限内置状态或固定回环 HTTP GET，单次正文上限 1 MiB |
-| 把特定应用交给站点或服务器 | 为一个位置、一组完整名称签发专用凭据 | 仅支持 CONNECT 到 TCP 443。检查目标名称，无法限制加密通道中的网址路径、方法或上传 |
-| 把站点请求交给已登记服务器 | 在服务器签发设备授权，站点用一次性配对码兑换 | 两端各自执行规则、可用期限和额度，站点的可见用量可能滞后 |
-| 为服务器增加可选出口 | 部署者登记端点和域名范围，管理员核对后启用 | 优先采用有证书验证的 TLS。仅靠 IP 授权的明文 CONNECT 会暴露连接元数据 |
-| 让一台终端使用单独的出口 | 在服务器签发应用时为域名固定出口 | 端口拒绝始终优先。停用一个出口只影响最终选择它的连接 |
-| 给自己的客户端交付配置 | 导出 curl、Mihomo 或试用版 Shadowrocket 配置 | 文件内含明文凭据。Mihomo 示例拒绝未命中项，Shadowrocket 示例让未命中项直连 |
-
-在“分流策略”中可按精确域名、后缀和默认动作编排规则。支持拖动和按钮编辑、文本导入、跨位置批量保存及恢复前一版。保存不会自动扩大已登记的域名、服务或授权范围。
-
-## 本地经典演示
-
-使用 Go 1.26 或更高版本、Make、支持 HTTPS 代理的 curl、Python 3.10 以上和 Linux 或 macOS。完整竞态测试需要该平台支持 cgo 和竞态检测。首次构建会下载并校验依赖。前端随程序嵌入，无需 npm 或第三方 CDN。
-
-```sh
-git clone https://github.com/wxen/pathloom-chain.git
-cd pathloom-chain
-make test
-make smoke
-```
-
-`make smoke` 使用临时目录和 `127.0.0.1:19443`，核对 TLS、未登录拒绝、授权读取、端口范围、未知服务和正常停机。另起一个临时回环实例，验证应用授权、会话防伪、配置订阅、旋转与撤销、到期、客户端环境变量影响和 Unix 套接字。测试不需要联通外部网站，不会修改交换机、宿主机网络或系统信任库。
-
-### 打开示例界面
-
-```sh
-make build
-umask 077
-base="$HOME/.local/share/pathloom-demo"
-mkdir -p "$base"
-bin/pathloom init -config examples/local.json -state "$base/state" -bundle "$base/owner"
-bin/pathloom serve -config examples/local.json -state "$base/state"
-```
-
-另开一个终端核验服务。`curl` 只对这次连接信任生成的服务器证书。
-
-```sh
-base="$HOME/.local/share/pathloom-demo"
-curl -q --noproxy '*' --cacert "$base/owner/local.pem" https://127.0.0.1:19443/healthz
-bin/pathloom fetch -state "$base/state" -site studio -port 3 -domain local.example.test
-```
-
-浏览器访问 `https://127.0.0.1:19443` 前，通过自己的浏览器或管理工具核验新证书。不要忽略证书错误。登录使用 `owner/admin.txt` 中的随机管理密钥。示例中已启用的位置可编辑，其他位置只读。关停后重启只需运行 `serve`。不要重复初始化或把交接文件放在服务目录里。
-
-### 试用应用接入
-
-用 [local-web.json](examples/local-web.json) 在全新的目录中启动第二个演示环境，地址为 `https://127.0.0.1:19444`。该示例只提供演示名称，完整步骤见[应用接入手册](docs/web.md)。可以试用授权、导出程序配置和单个工作负载入口。普通示例保持关闭这项能力。
-
-## 部署与管理
-
-节点服务器从[节点手册](docs/nodes.zh-CN.md)开始。下列文档描述经典功能及通用维护。
-
-| 工作 | 文档 |
+| 文件 | 内容 |
 | --- | --- |
-| 从旧版切换，识别会冻结授权的配置变更 | [升级与回退](docs/upgrade.md) · [版本记录](CHANGELOG.md) |
-| 理解两端信任边界和用量口径 | [请求路径](docs/architecture.md) |
-| 部署两台 Linux 主机并验证服务 | [部署手册](docs/deploy.md) |
-| 编排规则、绑定站点、撤销设备、核对本机检查 | [策略与授权](docs/operator.md) |
-| 签发、更新或撤销客户端配置 | [应用接入](docs/web.md) |
-| 审查 TLS、IP 授权风险、上游范围和固定选择 | [网络出口](docs/upstreams.md) |
-| 展示外部发布的聚合计数 | [网关状态摘要](docs/gateway.md) |
-| 保护明文配置、恢复管理员、换证和反馈问题 | [安全与恢复](SECURITY.md) |
-| 核对依赖版本、许可与来源 | [第三方声明](third_party/README.md) |
+| Linux 服务器 [x86-64](https://github.com/wxen/pathloom-chain/releases/download/v0.7.0/pathloom-chain-v0.7.0-linux-amd64.tar.gz) · [ARM64](https://github.com/wxen/pathloom-chain/releases/download/v0.7.0/pathloom-chain-v0.7.0-linux-arm64.tar.gz) | 服务程序、离线诊断、内嵌网页、部署工具、配置示例、中英文文档和许可 |
+| [IPv4 工具与 SDK](https://github.com/wxen/pathloom-chain/releases/tag/v0.7.0) | Linux、macOS、Windows 各提供 x86-64、ARM64 包。手机使用 WireGuard 官方客户端 |
+| [SHA-256 清单](https://github.com/wxen/pathloom-chain/releases/download/v0.7.0/SHA256SUMS) | 下载后从可信来源核对文件摘要 |
 
-## 生成部署包
+1. 用普通用户在空的私有目录解压。先阅读[部署步骤](docs/nodes.zh-CN.md)。
+2. 准备 HTTPS 域名、独立设备端口、低权限服务账户、管理员资料和受保护的节点存储。凭据放在仓库之外。
+3. 建立出口并检查自有目标。可以使用图形界面或文本规则。只允许少数服务时使用明确的允许项，最后写 `MATCH,REJECT`。
+4. 为每台设备或应用分别签发凭据并私下交付。撤销订阅只会阻止以后下载。要停用已导入的配置，需暂停或撤销对应凭据。
 
-节点控制台可用普通用户账户在本机复验。准备 Node.js 22 以上、Google Chrome、Python 3.10 以上和 Go，首次运行前执行 `go mod download`。第一组检查使用合成数据，第二组在回环接口启动一次性 HTTPS 服务。两组都使用独立浏览器环境，无需真实账号或上游服务。
+指定路径不可用时，服务端保留规则。客户端自己的 DNS、局域网例外及未交给客户端的流量需要单独核对。可查看[所有者、操作员和只读成员](docs/access.zh-CN.md)的权限差异。涉及大文件时建议先读[流量口径](docs/transfer-cost.md#核对实际转发成本)。
+
+## 开发者接入
+
+| 方向 | 接口 |
+| --- | --- |
+| 可选代理、JSON、流式响应、远程 MCP | [Node.js 和 TypeScript](sdk/request-proxy/README.zh-CN.md) · [npm 安装包](https://github.com/wxen/pathloom-chain/releases/download/v0.7.0/pathloom-request-proxy-0.1.0.tgz) |
+| 公网 IPv4 设备登记、撤回与网关配置 | [Go SDK](ipv4/SDK.md) · [Node.js 和 TypeScript SDK](ipv4/sdk/README.zh-CN.md) |
+| 从远程站点读取状态和复核端口策略 | [消息结构](lanlink/protocol.go) · [局域网登记](docs/lan.zh-CN.md) |
+| 诊断残留代理设置、线路和本地服务依赖 | [离线工具](compatibility/README.md) |
+
+公网 IPv4 使用单独的本地命令行和设备登记表。网页控制台管理代理凭据。IPv4 工具不代购地址，不默认开启 VPN 或公开应用端口。请阅读[安全边界](SECURITY.md)及[升级与回退](docs/upgrade.md)。
+
+## 源码构建
 
 ```sh
-npm ci --prefix scripts --ignore-scripts --no-fund --no-audit
-node scripts/nodes_ui.cjs
-python3 -I -B -S scripts/nodes_ui_live.py
+go mod download
+make build
+make test
+python3 -IBS scripts/package.py
 ```
 
-在干净的 Git 检出目录运行 `python3 scripts/package.py`，需要 Python 3.12 以上和当前 Go 工具链。脚本从已提交版本重新构建 Linux amd64 与 arm64，核对模块清单和第三方声明，输出两个部署包、单独的源码包和 `SHA256SUMS`。产物位于 `dist/`。使用 `--out` 可另选目录，脚本不会覆盖同名发布。相同工具链和提交可以重新生成相同的归档。摘要用于核对内容，发布者身份仍须独立验证。
+建议 Go 1.26 或更新版本，打包使用 Python 3.12 或更新版本。需要已提交且干净的工作树以及未使用的输出目录。[开发说明](docs/developer-start.zh-CN.md)包含经典管理端、回环演练与构建流程。
 
-## 发布范围和授权
+## 授权
 
-本仓库包含双端控制台、受限服务读取、节点授权、CONNECT、客户端配置生成、Request Proxy SDK、测试、示例和 Linux 服务模板。实际部署配置、认证资料、第三方账户及外部状态采集程序由管理员自行管理。
-
-这是**非商业源码可用**项目。允许个人自用、组织内部非商业使用、学习研究、二次开发和按原条款免费分享。商业使用、转售、对外提供网络或托管服务、收费或分摊成本须先取得权利人的书面许可。授权范围、联系信息及分享条件见 [Pathloom 非商业许可协议 1.0](LICENSE)。第三方作品保留各自条款。
+[Pathloom 非商业许可 1.0](LICENSE)允许个人自用、非商业内部使用、二次开发与按条款免费分享。商用、转售、对外运营、收费或分摊运营成本须事先取得 [wxen](https://github.com/wxen) 的书面授权。[详细方案](LICENSING.md) · [第三方许可](third_party/README.md) · [版本记录](CHANGELOG.md)

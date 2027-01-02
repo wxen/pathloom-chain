@@ -164,7 +164,8 @@ async function verify(page,model){
   const navigate=pageName=>use("to-"+pageName);
   const login=async()=>{
     await enter("login-key",scenario);
-    await enter("login-otp","654321");
+    await enter("login-otp","６５４ ３２１");
+    assert.equal(await byID("login-otp").inputValue(),"654321");
     await click(byID("login-submit"));
     await byID("workspace").waitFor();
   };

@@ -106,7 +106,17 @@ def main():
                                                    cwd=work, env=buildenv, text=True)
                 if not any(row.strip()=="path\t"+APP+"-check" for row in metadata.splitlines()):
                     raise ValueError("unexpected diagnostic executable")
-                packaged = dict(files)
+                # Keep the operator bundle focused on runtime and deployment.
+                # Source, UI test fixtures and separate SDKs have their own archives.
+                packaged = {p: b for p, b in files.items()
+                            if p.startswith(("deploy/", "docs/", "examples/", "third_party/"))
+                            or p in {"LICENSE", "LICENSING.md", "SECURITY.md", "CHANGELOG.md", "COMMIT",
+                                     "README.md", "README.zh-CN.md", "compatibility/README.md",
+                                     "compatibility/README.zh-CN.md", "ipv4/README.md", "ipv4/README.zh-CN.md",
+                                     "ipv4/GATEWAY.md", "ipv4/GATEWAY.zh-CN.md", "ipv4/SDK.md",
+                                     "ipv4/sdk/README.md", "ipv4/sdk/README.zh-CN.md",
+                                     "sdk/request-proxy/README.md", "sdk/request-proxy/README.zh-CN.md"}}
+                packaged["START-HERE.md"] = files["deploy/START-HERE.md"].replace(b"](../docs/",b"](docs/")
                 for program in (executable, helper):
                     packaged["bin/" + program.name] = program.read_bytes()
                 packaged["BINARY.sha256"] = "".join(

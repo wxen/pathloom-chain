@@ -108,7 +108,9 @@ small,.caption,.sub,footer { font-size:12px; line-height:1.55; font-weight:450 }
 .access { max-width:445px; width:100%; padding:34px 40px 40px; border-radius:24px; box-shadow:0 18px 52px #2437600d }
 .access .network { display:block; width:100%; margin:15px 0 12px; color:#cfdced }
 .access h1 { text-align:center; font-size:25px; color:var(--ink) }
-.access #login-host { font-size:13px; margin:8px 0 22px }
+.access #login-host { font-size:14px; font-weight:600; color:var(--ink); margin:10px 0 4px; overflow-wrap:anywhere }
+.access #pair-hint { font-size:13px; line-height:1.5; margin:4px 0 18px }
+.access #pair-hint:empty { display:none }
 .access input,.access button.primary { min-height:45px }
 .error { color:var(--negative); font-size:13px }
 #workspace { min-height:100vh; display:grid; grid-template-columns:231px minmax(0,1fr) }

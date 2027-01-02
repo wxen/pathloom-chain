@@ -1,0 +1,11 @@
+/bin/
+/dist/
+/state/
+/private/
+*.conf
+*.pub
+*.key
+*.local.json
+*.grant.json
+*.registry.json
+*.exe

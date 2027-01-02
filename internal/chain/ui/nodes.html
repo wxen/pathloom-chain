@@ -25,9 +25,10 @@
     </svg>
     <h1 id="login-title">Server sign in</h1>
     <p id="login-host" class="quiet balanced"></p>
+    <p id="pair-hint" class="quiet balanced"></p>
     <form id="login" class="stack" autocomplete="off">
       <label><span id="key-label">Console key</span><input id="login-key" type="password" required maxlength="256" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-      <label id="login-factor"><span id="otp-label">Authenticator code</span><input id="login-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label>
+      <label id="login-factor"><span id="otp-label">Authenticator code</span><input id="login-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="16" pattern="[0-9]{6}" aria-describedby="login-host pair-hint" required></label>
       <p id="login-error" class="error" role="alert"></p>
       <button id="login-submit" class="primary" type="submit">Sign in</button>
     </form>

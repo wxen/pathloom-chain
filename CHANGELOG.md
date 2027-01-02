@@ -1,5 +1,12 @@
 # Changelog · 版本记录
 
+## 0.7.0 · 2027-01-02
+
+- Manage assigned ISP exits and explicit routing policies with a dedicated Oxylabs fixed-port editor. The server retains compatibility with the existing HTTPS exit state.
+- Match credentials to the displayed host, handle pasted authenticator codes with spaces or full-width digits, and keep the server's one-use checks. Include mobile LAN and node examples with synthetic data.
+- Add Pathloom IPv4 v0.1.0, a separate WireGuard device registry, shared or assigned dedicated IPv4 egress, time-limited service publication and Go and Node.js SDKs. New public services are closed until explicitly approved, published and applied.
+- 新增固定 ISP 入口校验、双因素登录提示和手机管理示例。公网 IPv4 独立提供设备凭据、固定出口及限定协议、来源和时间的自有服务发布。没有自动添加公网地址或启用转发。
+
 ## 0.6.1 · 2026-12-30
 
 - Serve a small console-only set of Simplified Chinese glyphs from the existing HTTPS origin. This improves legibility on WebKit installations without the expected CJK fonts. See [font provenance and license](third_party/console-han/README.md). Login credentials, policies, account assignments and protocol formats remain unchanged.

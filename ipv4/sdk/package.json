@@ -1,0 +1,15 @@
+{
+  "name": "@pathloom/ipv4",
+  "version": "0.1.0",
+  "description": "Offline management of owner-operated WireGuard enrollment through pathloom-ipv4.",
+  "type": "module",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": { "node": ">=22.14.0" },
+  "exports": {
+    ".": { "types": "./index.d.mts", "import": "./index.mjs" }
+  },
+  "main": "./index.mjs",
+  "types": "./index.d.mts",
+  "files": ["index.mjs", "index.d.mts", "README.md", "README.zh-CN.md", "LICENSE"]
+}

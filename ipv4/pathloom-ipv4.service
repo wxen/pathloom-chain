@@ -1,0 +1,30 @@
+[Unit]
+Description=Pathloom IPv4 dedicated WireGuard gateway
+Requires=pathloom-filter.service
+Wants=network-online.target
+After=network-online.target nftables.service pathloom-filter.service
+PartOf=pathloom-filter.service
+ConditionPathIsDirectory=/etc/wireguard/pathloom-ipv4/current
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+UMask=0077
+RuntimeDirectory=pathloom-ipv4
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/python3 -IBS /usr/local/libexec/pathloom-ipv4/gateway-linux.py start
+ExecReload=/usr/bin/python3 -IBS /usr/local/libexec/pathloom-ipv4/gateway-linux.py start
+ExecStop=/usr/bin/python3 -IBS /usr/local/libexec/pathloom-ipv4/gateway-linux.py stop
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/wireguard /run/pathloom-ipv4
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

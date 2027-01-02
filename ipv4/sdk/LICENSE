@@ -1,0 +1,56 @@
+Pathloom 非商业许可协议 1.0
+Pathloom Noncommercial License 1.0
+Copyright © 2026 wxen  https://github.com/wxen
+
+一、授权范围
+
+本许可仅适用于权利人已合法提供、明确随附本许可的 Pathloom 原创代码、
+文档和其他作品（合称“本作品”）。没有提供给您的私有代码、研究材料、
+数据、凭据和商标不在授权范围内。独立第三方组件按各自的许可处理。
+
+在遵守本许可的前提下，权利人授予您非独占、全球、免许可费的权利，
+允许个人自用、组织内部的非商业使用、学习、研究、复制、修改、二次开发，
+以及按本许可免费分享原版或修改版。组织内部的评估与非营利研发属于
+许可范围。面向客户的业务运营及以直接或间接获取商业利益为目的的使用
+须另行获得书面授权。
+
+二、分享条件
+
+分享时应保留本许可全文、版权和署名声明，注明实质改动和修改日期，
+不得暗示权利人为您的修改、产品或服务背书，不得向接收者授予超出本
+许可的权利。修改者保留其原创部分的权利。本许可不要求公开私下修改。
+公开托管平台依其条款允许的浏览和派生仓库操作不受本许可额外限制。
+
+三、须事先另获书面授权的行为
+
+未经权利人另行书面授权，不得直接或间接从事以下行为。
+
+1. 将本作品或其衍生作品用于营利、销售、转售、商业再许可、付费部署、
+   付费集成、代运维、商业产品或业务交付。
+2. 利用本作品或其衍生作品向组织外部第三方提供网络、代理、中继、
+   托管、订阅、共享出口或其他在线服务，无论是否收费。向同一组织内部
+   成员提供第一条允许的非商业内部使用环境不在此限。
+3. 因分发、部署或运行本作品收取任何对价，包括会员费、捆绑收费、
+   按量计费、代收款、运营成本分摊、服务器费或带宽费，即使没有利润。
+
+申请授权请通过 https://github.com/wxen 联系权利人 wxen，说明项目、
+使用范围、服务对象及收费方式。未收到明确书面许可不构成授权。
+
+四、终止、责任与法定权利
+
+违反本许可时，相应授权自动终止。您应停止未经授权的使用和分发。
+本作品按现状提供。在法律允许的最大范围内，权利人不作适销性、
+特定用途适用性、无侵权或安全性方面的保证，不承担因使用本作品导致
+的损失。本许可不限制法律明确规定且不得排除的权利。未明确授予的
+权利由权利人保留。中文正文为准。
+
+English summary (the Chinese text governs)
+
+Personal use, noncommercial internal use, research, modification and free
+redistribution are permitted under these terms. Preserve this license and
+the notices, and identify changes and their dates. Prior written permission
+from wxen is required for commercial use, resale, providing network or hosted
+services to third parties (even for free), and collecting any fees including
+cost recovery. Independently licensed components retain their own terms.
+Private materials are excluded. Provided as is, subject to mandatory law.
+Contact https://github.com/wxen for authorization.
